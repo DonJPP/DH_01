@@ -75,7 +75,7 @@ en paralelo, y en la misma transacción de cada paso:
 | RN-08 · auditoría en la misma transacción | Unit of Work |
 | RN-09 · un fallo externo no deshace lo confirmado | Outbox y caché del SIS |
 | RN-10 · el cliente no se autoriza a sí mismo | Rol leído de la base, no de la petición |
-| *(excepción declarada)* | La lectura del coordinador de programa no está acotada por programa: ver D-11 |
+| D-11, parte B | El coordinador de programa solo lista y abre casos de su programa |
 | RN-11 · resolver exige categoría | Catálogo cerrado en la entidad |
 | RN-12 · solo datos sintéticos | Conjunto de carga inicial |
 
@@ -158,7 +158,7 @@ versión leída, y toda lectura de un caso devuelve esa versión en `ETag`.
 | `GET /directory` | abierto | Sujetos sintéticos para la demostración; no existe en producción |
 | `GET /topics` | abierto | Catálogo de temas |
 | `POST /cases` | estudiante | El dueño sale de la sesión, no del cuerpo |
-| `PATCH /cases/{id}` | dueño | Solo en `DRAFT`; exige versión |
+| `PATCH /cases/{id}` | dueño | Solo en `DRAFT`. La web envía `If-Match`. Si se omite `topic_id`, se conserva el tema, y si se envía `null`, se quita. |
 | `POST /cases/{id}/submissions` | dueño | `DRAFT → SUBMITTED` |
 | `GET /cases` | según rol | El estudiante ve los suyos; el asesor los asignados; la coordinación la cola |
 | `GET /cases/{id}` | según relación | **Nunca incluye notas, para ningún actor** (D-09) |
@@ -167,12 +167,12 @@ versión leída, y toda lectura de un caso devuelve esa versión en `ETag`.
 | `POST /cases/{id}/assignments` | coord. de asesoría | Asesor disponible + versión; `409` o `412` si no |
 | `POST /cases/{id}/referrals` | asesor asignado o coordinación | Nota de transferencia obligatoria |
 | `POST /cases/{id}/start` | asesor asignado | `ASSIGNED → IN_PROGRESS` |
-| `POST /cases/{id}/info-requests` · `/info-responses` | asesor · estudiante | Ciclo `MORE_INFO` |
+| `POST /cases/{id}/info-requests` · `/info-responses` | asesor asignado · estudiante titular | Cuerpo `{"content": "..."}` de 1 a 4000 caracteres. Persiste el mensaje con la transición y el aviso interno. Ambos participantes lo consultan en `info_messages` del detalle. |
 | `POST /cases/{id}/notes` · `GET` | asesor asignado · coord. de asesoría | CL-003 |
 | `POST /cases/{id}/recommendations` · `GET` | asesor asignado · además el dueño lee | Entidad distinta de la nota |
 | `POST /cases/{id}/follow-ups` | asesor asignado | Fecha futura y modalidad |
 | `POST /cases/{id}/resolutions` | asesor asignado | Categoría del catálogo |
-| `POST /cases/{id}/closures` · `/reopenings` | coord. de asesoría | La reapertura es **propuesta** |
+| `POST /cases/{id}/closures` · `/reopenings` | coord. de asesoría | Desde `RESOLVED`, cerrar pasa a `CLOSED` y reabrir a `IN_PROGRESS`. |
 | `POST /cases/{id}/cancellations` | dueño | Antes de `IN_PROGRESS`; **CL-005 abierta** |
 | `GET /cases/{id}/history` | asesor asignado, coordinación, TI | Metadatos; sin texto de notas |
 | `GET /notifications` · `POST /{id}/read` | cada quien la suya | Filtrado por el servidor |
@@ -232,7 +232,7 @@ El detalle de cada cambio está en [`divergencias.md`](divergencias.md).
 | Que la identidad institucional real vaya a integrarse sin fricción | El adaptador es simulado (D-06) |
 | Que el correo llegue a un buzón | X-MAIL es un adaptador en memoria |
 | Que el sistema esté disponible ante fallos | Un host y una base: punto único de falla (R-010, aceptado) |
-| Que el coordinador de programa vea solo los casos de su programa | **Defecto conocido D-11.** Hoy lee todos los casos; las notas privadas sí le siguen vedadas |
+| Que el coordinador de programa vea solo los casos de su programa | **Verificado.** El listado filtra por programa y el detalle exige `SAME_PROGRAM` (D-11). |
 
 ---
 
@@ -247,23 +247,21 @@ El detalle de cada cambio está en [`divergencias.md`](divergencias.md).
 | R-009 | Un administrador de base de datos puede alterar la auditoría | **Abierto.** Riesgo residual reconocido |
 | R-010 | Un host y una base son punto único de falla | **Aceptado** para el semestre |
 | R-011 | La regla de acceso al reasignar no está validada | **Abierto.** Implementada como propuesta (D-04) |
-| R-012 | Inconsistencias de la Evaluación 1 sin cerrar | **Abierto.** CL-005, reapertura y ASM-03 (D-10) |
+| R-012 | Inconsistencias de la Evaluación 1 sin cerrar | **Abierto.** CL-005 y ASM-03 (D-10) |
 | R-013 | Los límites entre módulos se erosionan | **Mitigado** por T-ARCH-01 en cada ejecución |
-| **R-014** | El coordinador de programa lee casos fuera de su programa, y su remisión (US-008) no está habilitada | **Abierto.** Defecto conocido documentado en D-11; alcance limitado a visibilidad, sin exposición de notas |
+| **R-014** | Exceso de visibilidad del coordinador de programa | **Cerrado.** Listado y detalle acotados por programa (D-11, parte B). |
 
 ## 8. Trabajo derivado
 
 | Trabajo | Origen | Responsable |
 |---|---|---|
-| Cerrar CL-005, la reapertura y la visibilidad al reasignar con el cliente | D-10, R-011, R-012 | Product Manager |
+| Cerrar CL-005 y la visibilidad al reasignar con el cliente | D-10, R-011, R-012 | Product Manager |
 | Confirmar con Servicios de TI el cifrado en la aplicación | ADR-002, R-008 | Arquitecto |
 | Actualizar el backlog: la auditoría y US-017 se adelantaron al incremento | D-07 | Product Manager |
 | Migrar a PostgreSQL y repetir T-CON-01 con concurrencia real | D-02 | Backend |
 | Ejecutar T-PERF-01 y T-UX-01, o retirar QS-07 y QS-08 del alcance | Sección 6 | Equipo |
-| Completar los reportes de tiempo de resolución y casos vencidos | Trazabilidad, sección 3 | Backend |
+| Validar con coordinación el umbral provisional de casos vencidos (7 días calendario) | CL-006, US-015 | Coordinación de asesoría |
 | Decidir si `If-Match` pasa a ser obligatorio en toda mutación | ADR-007 | Arquitecto |
-| Acotar la lectura del coordinador de programa a su propio programa | D-11, R-014 | Backend |
-| Habilitar la remisión (US-008) para el coordinador de programa, o retirarla de su alcance con el cliente | D-11 | Product Manager |
 | Documentar el procedimiento de rotación de la llave | R-008 | Arquitecto, TI |
 
 ---

@@ -100,6 +100,17 @@ class CaseRow(Base):
     updated_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
 
 
+class CaseInfoMessageRow(Base):
+    __tablename__ = "case_info_message"
+
+    case_id: Mapped[str] = mapped_column(ForeignKey("case_record.case_id"), primary_key=True)
+    case_version: Mapped[int] = mapped_column(primary_key=True)
+    action: Mapped[str] = mapped_column(String(24))
+    author_id: Mapped[str] = mapped_column(ForeignKey("user_account.user_id"))
+    content: Mapped[str] = mapped_column(Text)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+
+
 class CaseAssignmentRow(Base):
     """RN-02: como maximo una asignacion activa por caso.
 

@@ -1,9 +1,7 @@
 """Maquina de estados del caso (vista V-STATE).
 
-Fuente: CL-002, cerrada con el coordinador de asesoria. La reapertura
-RESOLVED -> IN_PROGRESS sigue siendo una propuesta del equipo (el RFP pide
-cerrar y reabrir pero CL-002 no la incluye); queda implementada y marcada
-como tal en docs/divergencias.md.
+Fuente: CL-002 y la aprobacion posterior de RESOLVED -> IN_PROGRESS
+registrada en docs/contexto-dh01.md.
 
 La tabla de transiciones es dato, no codigo ramificado: agregar una
 transicion no obliga a tocar el servicio de casos.
@@ -56,7 +54,6 @@ class Transition:
     allowed_roles: frozenset[Role]
     # Relaciones aceptadas. Vacio significa que basta con el rol.
     required_relations: frozenset[CaseRelation]
-    proposed: bool = False
 
 
 _R = Role
@@ -97,13 +94,13 @@ TRANSITIONS: tuple[Transition, ...] = (
     ),
     Transition(
         CaseAction.REFER, CaseState.ASSIGNED, CaseState.REASSIGNED,
-        frozenset({_R.ADVISOR, _R.ADVISING_COORDINATOR}),
-        frozenset({_REL.ASSIGNED_ADVISOR, _REL.NONE}),
+        frozenset({_R.ADVISOR, _R.ADVISING_COORDINATOR, _R.PROGRAM_COORDINATOR}),
+        frozenset({_REL.ASSIGNED_ADVISOR, _REL.NONE, _REL.SAME_PROGRAM}),
     ),
     Transition(
         CaseAction.REFER, CaseState.IN_PROGRESS, CaseState.REASSIGNED,
-        frozenset({_R.ADVISOR, _R.ADVISING_COORDINATOR}),
-        frozenset({_REL.ASSIGNED_ADVISOR, _REL.NONE}),
+        frozenset({_R.ADVISOR, _R.ADVISING_COORDINATOR, _R.PROGRAM_COORDINATOR}),
+        frozenset({_REL.ASSIGNED_ADVISOR, _REL.NONE, _REL.SAME_PROGRAM}),
     ),
     Transition(
         CaseAction.RESOLVE, CaseState.IN_PROGRESS, CaseState.RESOLVED,
@@ -115,7 +112,7 @@ TRANSITIONS: tuple[Transition, ...] = (
     ),
     Transition(
         CaseAction.REOPEN, CaseState.RESOLVED, CaseState.IN_PROGRESS,
-        frozenset({_R.ADVISING_COORDINATOR}), frozenset(), proposed=True,
+        frozenset({_R.ADVISING_COORDINATOR}), frozenset(),
     ),
     # CL-005 sigue abierta: el estudiante puede cancelar mientras el caso no
     # haya pasado a IN_PROGRESS. Si el cliente responde distinto, se quitan o

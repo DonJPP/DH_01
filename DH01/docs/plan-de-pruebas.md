@@ -104,12 +104,9 @@ strings evidence/demo-cifrado.db | grep -i centinela     # no devuelve nada
 Ninguno de los tres llegó a la versión entregada.
 
 
-## Defecto conocido no corregido
+## Aislamiento por programa
 
-| Defecto | Alcance | Estado |
-|---|---|---|
-| El coordinador de programa lee casos fuera de su programa, y su remisión (US-008) no está habilitada | Visibilidad de casos. **No** alcanza a las notas privadas, al historial, a los reportes ni a ninguna escritura | **Abierto.** Divergencia D-11, riesgo R-014. Documentado por decisión del equipo; la corrección queda como trabajo derivado |
-
-Las tres pruebas al final de `tests/security/test_matriz_acceso.py` fijan ese
-comportamiento y lo rotulan como limitación conocida, con el mensaje de fallo
-apuntando a qué actualizar cuando se corrija.
+La matriz de acceso comprueba por HTTP el listado, el detalle y la remisión
+según el programa del coordinador. Cubre consultas con filtro por estado,
+casos ajenos, datos de programa ausentes y la denegación de las notas privadas.
+[Pruebas](../tests/security/test_matriz_acceso.py) · [D-11](divergencias.md).

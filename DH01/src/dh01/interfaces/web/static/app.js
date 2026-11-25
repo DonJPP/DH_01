@@ -284,19 +284,9 @@ async function refrescar_estudiante() {
   const v = caso.row_version;
   const acciones = [];
 
-  if (caso.state === 'DRAFT') {
-    acciones.push(
-      `<button class="accion" data-op="submit" data-v="${v}">Enviar solicitud</button>`
-    );
-  }
   if (['SUBMITTED', 'TRIAGE', 'ASSIGNED'].includes(caso.state)) {
     acciones.push(
       `<button class="secundaria peligro" data-op="cancel" data-v="${v}">Cancelar solicitud</button>`
-    );
-  }
-  if (caso.state === 'MORE_INFO') {
-    acciones.push(
-      `<button class="accion" data-op="info" data-v="${v}">Ya respondi, reanudar</button>`
     );
   }
 
@@ -309,10 +299,10 @@ async function refrescar_estudiante() {
       }</dd></div>
       <div class="dato"><dt>Version</dt><dd>${v}</dd></div>
     </dl>
-    <div class="campo" style="margin-top:14px">
+    ${caso.state === 'DRAFT' ? formulario_borrador(caso) : `<div class="campo" style="margin-top:14px">
       <label>Inquietud registrada</label>
       <div class="texto-largo">${escapar(caso.description)}</div>
-    </div>
+    </div>`}
     <div class="campo">
       <label>Recomendaciones del asesor</label>
       ${
@@ -328,6 +318,7 @@ async function refrescar_estudiante() {
           : '<p class="vacio" style="padding:8px 0">Aun no hay recomendaciones.</p>'
       }
     </div>
+    ${intercambio_info(caso, caso.state === 'MORE_INFO' ? 'respuesta' : null)}
     <div class="reservado">
       Las notas de asesoria son de uso interno y no forman parte de esta vista.
       El servidor tampoco las entrega si se solicitan directamente por la API.
@@ -336,18 +327,86 @@ async function refrescar_estudiante() {
   `;
 
   destino.querySelectorAll('button[data-op]').forEach((b) => {
-    b.onclick = () => transicion_estudiante(b.dataset.op, caso.case_id, b.dataset.v);
+    b.onclick = () => cancelar_solicitud(caso.case_id, b.dataset.v);
   });
+  conectar_borrador(destino, caso);
+  conectar_intercambio_info(destino, caso);
 }
 
-async function transicion_estudiante(op, casoId, version) {
-  const rutas = {
-    submit: '/submissions',
-    cancel: '/cancellations',
-    info: '/info-responses',
+function formulario_borrador(caso) {
+  return `
+    <form id="editar-borrador" style="margin-top:14px">
+      <div class="campo">
+        <label for="borrador-titulo">Asunto</label>
+        <input id="borrador-titulo" name="title" required maxlength="160" value="${escapar(caso.title).replaceAll('"', '&quot;')}">
+      </div>
+      <div class="campo">
+        <label for="borrador-descripcion">Inquietud</label>
+        <textarea id="borrador-descripcion" name="description" required maxlength="4000">${escapar(caso.description)}</textarea>
+      </div>
+      <div class="campo">
+        <label for="borrador-tema">Tema</label>
+        <select id="borrador-tema" name="topic_id">
+          <option value="">Sin clasificar</option>
+          ${estado.temas.map((tema) => `<option value="${escapar(tema.topic_id).replaceAll('"', '&quot;')}"${tema.topic_id === caso.topic_id ? ' selected' : ''}>${escapar(tema.name)}</option>`).join('')}
+        </select>
+      </div>
+      <div style="display:flex;gap:8px">
+        <button class="secundaria" type="submit" value="guardar">Guardar cambios</button>
+        <button class="accion" type="submit" value="enviar">Enviar solicitud</button>
+      </div>
+    </form>`;
+}
+
+function conectar_borrador(destino, caso) {
+  const formulario = destino.querySelector('#editar-borrador');
+  if (!formulario) return;
+  formulario.onsubmit = async (evento) => {
+    evento.preventDefault();
+    const enviar = evento.submitter?.value === 'enviar';
+    const datos = {
+      title: formulario.elements.title.value.trim(),
+      description: formulario.elements.description.value.trim(),
+      topic_id: formulario.elements.topic_id.value || null,
+    };
+    if (!datos.title || !datos.description) {
+      avisar('Ingrese el asunto y la inquietud.', 'error');
+      return;
+    }
+    const botones = formulario.querySelectorAll('button');
+    botones.forEach((boton) => { boton.disabled = true; });
+    const ruta = `/cases/${caso.case_id}`;
+    try {
+      const hayCambios = Object.keys(datos).some((campo) => datos[campo] !== caso[campo]);
+      if (hayCambios) {
+        const editado = await pedir(ruta, {
+          method: 'PATCH',
+          headers: { 'If-Match': caso.row_version },
+          body: JSON.stringify(datos),
+        });
+        Object.assign(caso, datos, { row_version: editado.row_version });
+      }
+      if (enviar) {
+        const enviado = await pedir(ruta + '/submissions', {
+          method: 'POST',
+          headers: { 'If-Match': caso.row_version },
+        });
+        avisar(`Solicitud ${enviado.case_id} enviada.`);
+      } else {
+        avisar('Borrador guardado.');
+      }
+      await refrescar();
+    } catch (error) {
+      avisarError(error);
+    } finally {
+      botones.forEach((boton) => { boton.disabled = false; });
+    }
   };
+}
+
+async function cancelar_solicitud(casoId, version) {
   try {
-    const r = await pedir(`/cases/${casoId}${rutas[op]}`, {
+    const r = await pedir(`/cases/${casoId}/cancellations`, {
       method: 'POST',
       headers: { 'If-Match': version },
     });
@@ -356,6 +415,64 @@ async function transicion_estudiante(op, casoId, version) {
   } catch (error) {
     avisarError(error);
   }
+}
+
+function intercambio_info(caso, modo) {
+  if (!caso.info_messages.length && !modo) return '';
+  const pregunta = modo === 'pregunta';
+  const mensajes = caso.info_messages.map((mensaje) => `
+    <div class="entrada-lista">
+      <div class="meta">${mensaje.action === 'REQUEST_INFO' ? 'Pregunta del asesor' : 'Respuesta del estudiante'}
+        · ${fecha_corta(mensaje.created_at)}</div>
+      <div class="texto-largo">${escapar(mensaje.content)}</div>
+    </div>
+  `).join('');
+
+  return `
+    <section class="bloque">
+      <h2>Información adicional</h2>
+      <div class="cuerpo">
+        ${mensajes}
+        ${modo ? `<form data-info-action="${pregunta ? 'info-requests' : 'info-responses'}">
+          <div class="campo">
+            <label for="info-contenido">${pregunta ? 'Pregunta para el estudiante' : 'Respuesta para el asesor'}</label>
+            <textarea id="info-contenido" name="content" required maxlength="4000"></textarea>
+          </div>
+          <button class="accion" type="submit">${pregunta ? 'Solicitar información' : 'Enviar respuesta'}</button>
+        </form>` : ''}
+      </div>
+    </section>
+  `;
+}
+
+function conectar_intercambio_info(destino, caso) {
+  const formulario = destino.querySelector('form[data-info-action]');
+  if (!formulario) return;
+  formulario.onsubmit = async (evento) => {
+    evento.preventDefault();
+    const campo = formulario.elements.content;
+    const content = campo.value.trim();
+    if (!content) {
+      avisar('Escriba un mensaje antes de enviarlo.', 'error');
+      campo.focus();
+      return;
+    }
+    const boton = formulario.querySelector('button');
+    boton.disabled = true;
+    try {
+      const resultado = await pedir(`/cases/${caso.case_id}/${formulario.dataset.infoAction}`, {
+        method: 'POST',
+        headers: { 'If-Match': caso.row_version },
+        body: JSON.stringify({ content }),
+      });
+      avisar(`Mensaje enviado. Estado ${resultado.state}.`);
+      await refrescar();
+    } catch (error) {
+      avisarError(error);
+    } finally {
+      boton.disabled = false;
+    }
+  };
 }
 
 /* ---------------------------------------------------------------- asesor */
@@ -435,13 +552,11 @@ async function refrescar_asesor() {
           ? `<button class="accion" data-op="start" data-v="${v}">Iniciar atencion</button>`
           : ''
       }
-      ${
-        caso.state === 'IN_PROGRESS'
-          ? `<button class="secundaria" data-op="info" data-v="${v}">Solicitar mas informacion</button>`
-          : ''
-      }
     </div>
 
+    ${intercambio_info(
+      caso, caso.state === 'IN_PROGRESS' && caso.relation === 'ASSIGNED_ADVISOR' ? 'pregunta' : null
+    )}
     <section class="bloque">
       <h2>Notas privadas de asesoria</h2>
       <div class="cuerpo">
@@ -553,15 +668,7 @@ async function refrescar_asesor() {
         }
         ${
           ['ASSIGNED', 'IN_PROGRESS'].includes(caso.state)
-            ? `<div class="campo" style="margin-top:14px">
-                 <label for="ref-destino">Remitir a otra unidad o asesor</label>
-                 <input type="text" id="ref-destino" placeholder="Ej. Bienestar Universitario">
-               </div>
-               <div class="campo">
-                 <label for="ref-nota">Nota de transferencia (obligatoria)</label>
-                 <textarea id="ref-nota" placeholder="Explique por que se remite el caso."></textarea>
-               </div>
-               <button class="secundaria" id="btn-referir" data-v="${v}">Remitir caso</button>`
+            ? formulario_remision(v)
             : ''
         }
       </div>
@@ -622,6 +729,23 @@ async function refrescar_asesor() {
       }
     };
 
+  conectar_remision(caso);
+  conectar_intercambio_info(destino, caso);
+}
+
+function formulario_remision(version) {
+  return `<div class="campo" style="margin-top:14px">
+    <label for="ref-destino">Remitir a otra unidad o asesor</label>
+    <input type="text" id="ref-destino" placeholder="Ej. Bienestar Universitario">
+  </div>
+  <div class="campo">
+    <label for="ref-nota">Nota de transferencia (obligatoria)</label>
+    <textarea id="ref-nota" placeholder="Explique por que se remite el caso."></textarea>
+  </div>
+  <button class="secundaria" id="btn-referir" data-v="${version}">Remitir caso</button>`;
+}
+
+function conectar_remision(caso) {
   const btnRef = document.getElementById('btn-referir');
   if (btnRef)
     btnRef.onclick = async () => {
@@ -652,13 +776,6 @@ async function accion_asesor(op, casoId, version) {
       });
       avisar(`Atencion iniciada. Estado ${r.state}.`);
     }
-    if (op === 'info') {
-      const r = await pedir(`/cases/${casoId}/info-requests`, {
-        method: 'POST',
-        headers: { 'If-Match': version },
-      });
-      avisar(`Se solicito informacion adicional. Estado ${r.state}.`);
-    }
     if (op === 'resolve') {
       const r = await pedir(`/cases/${casoId}/resolutions`, {
         method: 'POST',
@@ -678,6 +795,7 @@ async function accion_asesor(op, casoId, version) {
 /* ---------------------------------------------------------------- coordinacion */
 
 async function refrescar_coordinacion() {
+  const coordPrograma = estado.perfil.role === 'PROGRAM_COORDINATOR';
   const filtro = document.getElementById('filtro-estado').value;
   const casos = await pedir('/cases' + (filtro ? `?state=${filtro}` : ''));
   tabla_casos(casos, document.getElementById('lista-coordinacion'), [
@@ -686,16 +804,19 @@ async function refrescar_coordinacion() {
     { titulo: 'Estado', valor: (c) => insignia(c.state) },
   ]);
 
+  const tablaAsesores = document.getElementById('tabla-asesores');
+  tablaAsesores.closest('section').classList.toggle('oculto', coordPrograma);
   let asesores = [];
-  try {
-    asesores = await pedir('/advisors');
-  } catch (error) {
-    document.getElementById('tabla-asesores').innerHTML =
-      `<p class="vacio">Sin acceso (${error.codigo}).</p>`;
+  if (!coordPrograma) {
+    try {
+      asesores = await pedir('/advisors');
+    } catch (error) {
+      tablaAsesores.innerHTML = `<p class="vacio">Sin acceso (${error.codigo}).</p>`;
+    }
   }
 
   if (asesores.length) {
-    document.getElementById('tabla-asesores').innerHTML = `<table><thead><tr>
+    tablaAsesores.innerHTML = `<table><thead><tr>
         <th>Asesor</th><th>Programa</th><th>Estado</th><th style="width:88px"></th>
       </tr></thead><tbody>${asesores
         .map(
@@ -740,6 +861,24 @@ async function refrescar_coordinacion() {
 
   const caso = await pedir('/cases/' + estado.casoSeleccionado);
   const v = caso.row_version;
+  if (coordPrograma) {
+    const puedeRemitir =
+      caso.relation === 'SAME_PROGRAM' && ['ASSIGNED', 'IN_PROGRESS'].includes(caso.state);
+    destino.innerHTML = `
+      <dl class="datos-caso">
+        <div class="dato"><dt>Caso</dt><dd>${escapar(caso.case_id)}</dd></div>
+        <div class="dato"><dt>Estado</dt><dd>${insignia(caso.state)}</dd></div>
+        <div class="dato"><dt>Asesor activo</dt><dd>${escapar(caso.assigned_advisor_id || 'Sin asignar')}</dd></div>
+      </dl>
+      <div class="campo">
+        <label>Inquietud</label>
+        <div class="texto-largo">${escapar(caso.description)}</div>
+      </div>
+      ${puedeRemitir ? formulario_remision(v) : ''}
+    `;
+    conectar_remision(caso);
+    return;
+  }
 
   let sugerencia = null;
   if (['TRIAGE', 'REASSIGNED'].includes(caso.state)) {
@@ -816,10 +955,10 @@ async function refrescar_coordinacion() {
     }
 
     ${
-      caso.state === 'RESOLVED'
+      caso.state === 'RESOLVED' && estado.perfil.role === 'ADVISING_COORDINATOR'
         ? `<div style="display:flex;gap:8px;margin-top:8px">
              <button class="accion" data-op="close" data-v="${v}">Cerrar caso</button>
-             <button class="secundaria" data-op="reopen" data-v="${v}">Reabrir (propuesta)</button>
+             <button class="secundaria" data-op="reopen" data-v="${v}">Reabrir caso</button>
            </div>`
         : ''
     }
@@ -923,11 +1062,31 @@ async function consultar_historial(casoId) {
 /* ---------------------------------------------------------------- reportes */
 
 async function refrescar_reportes() {
-  const [carga, demanda, estados] = await Promise.all([
+  const [carga, demanda, estados, operacion] = await Promise.all([
     pedir('/reports/workload'),
     pedir('/reports/demand'),
     pedir('/reports/states'),
+    pedir('/reports/operations'),
   ]);
+
+  const formato = new Intl.NumberFormat('es-CO', { maximumFractionDigits: 2 });
+  const horas = operacion.average_resolution_hours;
+  document.getElementById('reporte-resolucion').innerHTML = horas === null
+    ? '<p class="vacio">Sin resoluciones con fecha de envío registrada.</p>'
+    : `<p><strong>${formato.format(horas)} h</strong> de media desde el envío</p>
+       <p>Casos incluidos: ${formato.format(operacion.resolved_count)}</p>`;
+
+  const dias = formato.format(operacion.overdue_after_days);
+  document.getElementById('reporte-vencidos').innerHTML = `
+    <p><strong>${formato.format(operacion.overdue_count)}</strong> de
+       ${formato.format(operacion.active_count)} casos abiertos llevan al menos ${dias} días desde el envío sin inicio de atención.</p>
+    ${operacion.overdue_cases.length ? `
+      <table><thead><tr><th>Caso</th><th>Estado</th><th>Enviado</th><th>Días</th></tr></thead>
+      <tbody>${operacion.overdue_cases.map((caso) => `<tr class="sin-click">
+        <td>${escapar(caso.case_id)}</td><td>${insignia(caso.state)}</td>
+        <td>${fecha_corta(caso.submitted_at)}</td><td>${formato.format(caso.elapsed_days)}</td>
+      </tr>`).join('')}</tbody></table>` : ''}
+  `;
 
   document.getElementById('reporte-carga').innerHTML = `<table><thead><tr>
       <th>Asesor</th><th>Disponibilidad</th><th style="text-align:right">Casos abiertos</th>

@@ -15,6 +15,7 @@ from dh01.domain.case.states import (
     find_transition,
 )
 from dh01.domain.shared.errors import InvalidTransition
+from dh01.domain.shared.roles import Role
 
 DEFINIDAS = {(t.action, t.source) for t in TRANSITIONS}
 
@@ -48,10 +49,10 @@ def test_el_camino_principal_del_vertical_slice_esta_completo():
         assert find_transition(accion, origen).target is destino
 
 
-def test_la_reapertura_sigue_marcada_como_propuesta():
-    """No esta cerrada con el cliente; el codigo debe seguir diciendolo."""
+def test_el_coordinador_de_asesoria_puede_reabrir_un_caso_resuelto():
     reapertura = find_transition(CaseAction.REOPEN, CaseState.RESOLVED)
-    assert reapertura.proposed is True
+    assert reapertura.target is CaseState.IN_PROGRESS
+    assert reapertura.allowed_roles == {Role.ADVISING_COORDINATOR}
 
 
 def test_cancelar_no_existe_despues_de_iniciar_la_atencion():

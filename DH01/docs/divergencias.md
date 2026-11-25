@@ -25,8 +25,8 @@ no se cierran por conveniencia.
 | D-07 | La auditoría se escribe desde el Sprint 1 | Confirmación de la decisión 9 | Ajusta el backlog |
 | D-08 | Modo WAL de SQLite y la evidencia de cifrado | Hallazgo al validar | Corrige la prueba T-SEC-02 |
 | D-09 | `GET /cases/{id}` no entrega notas ni al asesor asignado | Refuerzo de ADR-002 | Añade una regla de contrato |
-| D-10 | Reapertura y CL-005 siguen sin confirmar | Pendiente heredado | Abierto |
-| D-11 | El coordinador de programa quedó incompleto y con lectura demasiado amplia | **Defecto conocido** + recorte de alcance | Abierto |
+| D-10 | Decisiones heredadas sobre el ciclo y la privacidad | Reapertura aprobada | Otras decisiones abiertas |
+| D-11 | Remisión y visibilidad del coordinador de programa | Autorización por programa | Resuelto |
 
 ---
 
@@ -220,28 +220,21 @@ el aviso de acceso denegado si la segunda devuelve `403`.
 
 ## D-10 · Lo que sigue abierto
 
-Estas preguntas estaban abiertas en la Evaluación 2 y lo siguen estando. El código
-tomó una posición para poder avanzar, y esa posición está marcada como propuesta
-tanto aquí como en el código.
+La reapertura `RESOLVED → IN_PROGRESS` para la coordinación central fue aprobada
+el 25 de noviembre de 2026. Las decisiones restantes figuran en la tabla.
 
 | Pendiente | Posición tomada en el código | Riesgo |
 |---|---|---|
 | **CL-005** · hasta cuándo puede cancelar el estudiante | Se permite cancelar en `SUBMITTED`, `TRIAGE` y `ASSIGNED`; no después | R-012 |
-| **Reapertura** `RESOLVED → IN_PROGRESS` | Implementada y marcada con `proposed=True` en la tabla de transiciones | R-012 |
 | **ASM-03** · cifrado en la aplicación en vez de en la base | Implementado como AES-256-GCM en C-API; pendiente de confirmar con Servicios de TI | R-008 |
 | **Visibilidad al reasignar** (D-04) | `PREVIOUS_ADVISOR` conserva el caso y pierde las notas | R-011 |
-
-La tabla de transiciones expone la marca `proposed`, de modo que una transición
-propuesta se distingue de una acordada leyendo el código, no solo la documentación.
-
 
 ---
 
 ## D-11 · El coordinador de programa quedó incompleto y con lectura demasiado amplia
 
-Esta entrada tiene dos partes. La primera es un recorte de alcance consciente; la
-segunda es un **defecto**: el código concede más de lo que el requisito pide. Se
-dejan documentadas y sin corregir en este incremento, por decisión del equipo.
+La remisión, el listado y la lectura del coordinador de programa se limitan a
+casos de estudiantes de su programa.
 
 ### Lo previsto
 
@@ -261,78 +254,26 @@ El Stakeholder Register lo refuerza, como *Usuario de Gobernanza / Soporte*:
 El diagrama de casos de uso de la Evaluación 2 le dibuja explícitamente la acción
 **"Remitir estudiante"**.
 
-### Lo que existe
+### Parte A · Remisión habilitada para el coordinador de programa
 
-El rol está definido, resuelto por el proveedor de identidad y cubierto por la
-matriz de autorización, pero solo con **dos** operaciones: listar y leer casos.
+`CASE_REFER` admite al coordinador de programa si su programa coincide con el
+del estudiante en la caché del SIS. Si falta un programa verificable, se deniega
+la remisión. Se reutiliza el flujo de `ASSIGNED` e `IN_PROGRESS` a
+`REASSIGNED`, con nota obligatoria, cierre de la asignación activa y auditoría.
+La nueva asignación corresponde a coordinación central.
 
-| Rol | Operaciones concedidas |
-|---|---|
-| Asesor académico | 10 |
-| Coordinador de asesoría | 10 |
-| Estudiante | 6 |
-| Servicios de TI | 4 |
-| **Coordinador de programa** | **2** |
+La consola muestra la acción para casos elegibles. Las pruebas HTTP cubren la
+aceptación dentro del programa, la denegación fuera de él y la denegación de
+lectura de notas privadas.
 
-### Parte A · La remisión no está implementada (recorte de alcance)
+### Parte B · Listado y detalle limitados al programa
 
-`CASE_REFER` está concedida a `ADVISOR` (con relación `ASSIGNED_ADVISOR`) y a
-`ADVISING_COORDINATOR`. **No al coordinador de programa.** US-008 funciona, pero no
-para el actor que la Visión señala como su origen natural.
+El servidor obtiene el programa del coordinador desde su cuenta. El listado
+filtra por el programa del estudiante en la caché del SIS y conserva el filtro
+por estado. El detalle exige la relación `SAME_PROGRAM`, que también se usa para
+autorizar la remisión. Si falta el programa del coordinador o el perfil del
+estudiante, el caso queda fuera del listado y el detalle devuelve `403`.
 
-No se implementó porque el vertical slice de la sección 12 no la incluía y el
-incremento se mantuvo dentro de ese alcance. Es una omisión declarada, no un
-descuido: la remisión como capacidad existe y está probada; lo que falta es
-habilitarla para este rol y decidir si exige que el estudiante pertenezca a su
-programa.
-
-### Parte B · Lee todos los casos, no solo los de su programa (defecto)
-
-En la matriz de autorización, `CASE_READ` y `CASE_LIST` para
-`PROGRAM_COORDINATOR` **no exigen ninguna relación con el caso**:
-
-```python
-Operation.CASE_READ: frozenset({_S, _A, _PC, _AC, _IT}),
-# _RELATION_MATRIX no tiene entrada para (CASE_READ, PROGRAM_COORDINATOR)
-#  -> is_allowed devuelve True sin mirar la relación
-```
-
-En consecuencia, Marcela Herrera (coordinadora de PROG-SIS) puede abrir el caso de
-un estudiante de PROG-IND. El requisito dice "de su programa".
-
-El dato necesario para filtrar **ya existe**: `Principal.program_id` se resuelve
-desde `user_account` en cada petición, y `student_profile_cache.program_id` guarda
-el programa del estudiante. Simplemente no se usan para esto.
-
-**Por qué es un defecto y no un recorte.** Un recorte deja algo sin hacer. Esto
-concede un permiso que el requisito no concede, y va en contra del driver AD-01, que
-pide que el acceso dependa del rol **y de la relación**. Para este rol la relación
-se está ignorando.
-
-**Qué sí sigue protegido.** El permiso amplio es solo de lectura del caso:
-
-- Las **notas privadas siguen vedadas**: `(NOTE_READ, PROGRAM_COORDINATOR)` no está
-  en la matriz, y T-SEC-01 lo verifica como control negativo explícito.
-- No puede escribir nada: ni notas, ni recomendaciones, ni transiciones, ni
-  asignaciones.
-- No accede al historial de auditoría ni a los reportes.
-
-Es decir, el alcance del defecto es **visibilidad de casos fuera de su programa**,
-no exposición de información confidencial.
-
-### Decisión
-
-Se documenta y no se corrige en este incremento. Queda como trabajo derivado con
-responsable asignado y como riesgo abierto **R-014**. La corrección es acotada —
-una entrada en `_RELATION_MATRIX`, un filtro en
-`SqlCaseRepository.list_for_actor` y la resolución de una relación nueva en
-`application/context.py`— pero cambia el comportamiento observable del sistema y se
-prefirió no introducirla después de congelar la evidencia.
-
-Hay una prueba que fija el comportamiento actual y lo rotula como limitación
-conocida, de modo que el día que se corrija la prueba falle y obligue a actualizar
-esta entrada en lugar de que el cambio pase inadvertido.
-
-**Dónde mirar.** `application/authz/policy.py`;
-`infrastructure/db/repositories.py::SqlCaseRepository.list_for_actor`;
-`tests/security/test_matriz_acceso.py::test_limitacion_conocida_el_coordinador_de_programa_ve_casos_de_otros_programas`.
+Las pruebas HTTP cubren ambos programas, datos académicos faltantes y los
+permisos de notas, historial y reportes. Con esta corrección se cierra R-014.
+[Política](../src/dh01/application/authz/policy.py) · [Repositorio](../src/dh01/infrastructure/db/repositories.py) · [Pruebas](../tests/security/test_matriz_acceso.py).

@@ -23,6 +23,7 @@ from dh01.interfaces.http.schemas import (
     AvailabilityIn,
     DraftIn,
     FollowUpIn,
+    InfoMessageIn,
     NoteIn,
     RecommendationIn,
     ReferIn,
@@ -163,6 +164,7 @@ def edit_case(
         DraftInput(body.title, body.description, body.topic_id),
         expected_version=version,
         correlation_id=correlation_id,
+        clear_topic=body.topic_id is None and "topic_id" in body.model_fields_set,
     )
     response.headers["ETag"] = str(case.row_version)
     return {
@@ -242,6 +244,7 @@ def start_case(
 @router.post("/cases/{case_id}/info-requests", tags=["casos"])
 def request_more_info(
     case_id: str,
+    body: InfoMessageIn,
     principal: Principal = Depends(get_principal),
     container: Container = Depends(get_container),
     version: int | None = Depends(expected_version),
@@ -252,6 +255,7 @@ def request_more_info(
             principal,
             case_id,
             CaseAction.REQUEST_INFO,
+            info_message=body.content,
             expected_version=version,
             correlation_id=correlation_id,
         )
@@ -261,6 +265,7 @@ def request_more_info(
 @router.post("/cases/{case_id}/info-responses", tags=["casos"])
 def provide_more_info(
     case_id: str,
+    body: InfoMessageIn,
     principal: Principal = Depends(get_principal),
     container: Container = Depends(get_container),
     version: int | None = Depends(expected_version),
@@ -271,6 +276,7 @@ def provide_more_info(
             principal,
             case_id,
             CaseAction.PROVIDE_INFO,
+            info_message=body.content,
             expected_version=version,
             correlation_id=correlation_id,
         )
@@ -325,10 +331,7 @@ def reopen_case(
     version: int | None = Depends(expected_version),
     correlation_id: str | None = Depends(get_correlation_id),
 ) -> dict:
-    """Transicion propuesta por el equipo, no cerrada con el cliente.
-
-    Esta implementada y marcada como propuesta en docs/divergencias.md.
-    """
+    """Devuelve a atencion un caso resuelto."""
     return _transition_response(
         container.cases.transition(
             principal,
@@ -550,3 +553,12 @@ def report_states(
     container: Container = Depends(get_container),
 ) -> list[dict]:
     return container.reports.state_distribution(principal)
+
+
+@router.get("/reports/operations", tags=["reportes"])
+def report_operations(
+    overdue_days: int = Query(default=7, ge=1, le=365),
+    principal: Principal = Depends(get_principal),
+    container: Container = Depends(get_container),
+) -> dict:
+    return container.reports.operational_metrics(principal, overdue_days=overdue_days)

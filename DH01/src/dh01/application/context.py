@@ -30,6 +30,11 @@ def resolve_relation(uow, principal: Principal, case: Case) -> CaseRelation:
             return CaseRelation.PREVIOUS_ADVISOR
         return CaseRelation.NONE
 
+    if principal.role is Role.PROGRAM_COORDINATOR and principal.program_id:
+        profile = uow.sis.profile_for(case.student_id)
+        if profile and profile.get("program_id") == principal.program_id:
+            return CaseRelation.SAME_PROGRAM
+
     return CaseRelation.NONE
 
 

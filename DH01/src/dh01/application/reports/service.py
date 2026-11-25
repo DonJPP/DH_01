@@ -6,6 +6,8 @@ transaccion de escritura ni pasan por la Unit of Work para mutar nada.
 
 from __future__ import annotations
 
+from datetime import datetime, timedelta, timezone
+
 from sqlalchemy import func, select
 
 from dh01.application.authz.policy import Operation, Principal, authorize
@@ -35,7 +37,7 @@ class ReportsService:
                     m.UserAccountRow.user_id,
                     m.UserAccountRow.full_name,
                     m.UserAccountRow.available,
-                    func.count(m.CaseAssignmentRow.assignment_id),
+                    func.count(m.CaseRow.case_id),
                 )
                 .select_from(m.UserAccountRow)
                 .outerjoin(
@@ -93,3 +95,71 @@ class ReportsService:
                 {"state": state, "cases": count}
                 for state, count in uow.session.execute(stmt)
             ]
+
+    def operational_metrics(self, principal: Principal, *, overdue_days: int) -> dict:
+        authorize(principal, Operation.REPORTS_READ)
+        # La base guarda las fechas sin zona horaria, en UTC.
+        now = datetime.now(timezone.utc).replace(tzinfo=None)
+        cutoff = now - timedelta(days=overdue_days)
+        audit = m.AuditEventRow
+        submitted = (
+            select(audit.case_id, func.min(audit.occurred_at).label("at"))
+            .where(audit.action == "CASE_SUBMIT")
+            .group_by(audit.case_id)
+            .subquery()
+        )
+        resolved = (
+            select(audit.case_id, func.max(audit.occurred_at).label("at"))
+            .where(audit.action == "CASE_RESOLVE")
+            .group_by(audit.case_id)
+            .subquery()
+        )
+        case = m.CaseRow
+        resolution_times = (
+            select(submitted.c.at, resolved.c.at)
+            .select_from(case)
+            .join(submitted, submitted.c.case_id == case.case_id)
+            .join(resolved, resolved.c.case_id == case.case_id)
+            .where(case.state.in_((CaseState.RESOLVED, CaseState.CLOSED)))
+            .where(resolved.c.at >= submitted.c.at)
+        )
+        overdue_cases = (
+            select(case.case_id, case.state, submitted.c.at)
+            .join(submitted, submitted.c.case_id == case.case_id)
+            .where(case.state.in_(OPEN_STATES), submitted.c.at <= cutoff)
+            .where(
+                ~select(audit.audit_id)
+                .where(audit.case_id == case.case_id, audit.action == "CASE_START_WORK")
+                .exists()
+            )
+            .order_by(submitted.c.at, case.case_id)
+        )
+        with self._uow_factory() as uow:
+            active_count = uow.session.scalar(
+                select(func.count()).select_from(case).where(case.state.in_(OPEN_STATES))
+            )
+            total_seconds = 0.0
+            resolved_count = 0
+            for start, end in uow.session.execute(resolution_times):
+                total_seconds += (end - start).total_seconds()
+                resolved_count += 1
+            overdue = [
+                {
+                    "case_id": case_id,
+                    "state": state,
+                    "submitted_at": start.replace(tzinfo=timezone.utc).isoformat(),
+                    "elapsed_days": (now - start).days,
+                }
+                for case_id, state, start in uow.session.execute(overdue_cases)
+            ]
+        return {
+            "active_count": active_count,
+            "resolved_count": resolved_count,
+            "average_resolution_hours": (
+                round(total_seconds / (3600 * resolved_count), 2)
+                if resolved_count else None
+            ),
+            "overdue_after_days": overdue_days,
+            "overdue_count": len(overdue),
+            "overdue_cases": overdue,
+        }

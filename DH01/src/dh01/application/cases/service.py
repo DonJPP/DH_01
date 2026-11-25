@@ -15,6 +15,7 @@ from dh01.application.context import build_context
 from dh01.domain.case.entities import Case
 from dh01.domain.case.states import CaseAction, CaseState
 from dh01.domain.shared.errors import NotFound, ValidationFailed
+from dh01.domain.shared.roles import CaseRelation
 from dh01.infrastructure.db.repositories import new_id
 
 
@@ -71,6 +72,7 @@ class CaseService:
         *,
         expected_version: int | None,
         correlation_id: str | None = None,
+        clear_topic: bool = False,
     ) -> Case:
         with self._uow_factory() as uow:
             case = self._load(uow, case_id)
@@ -85,7 +87,7 @@ class CaseService:
             before = {"title": case.title, "topic_id": case.topic_id}
             case.title = data.title
             case.description = data.description
-            case.topic_id = data.topic_id or case.topic_id
+            case.topic_id = None if clear_topic else (data.topic_id or case.topic_id)
             case.validate_draft_content()
             case.row_version += 1
             uow.cases.save(case)
@@ -114,6 +116,7 @@ class CaseService:
         expected_version: int | None = None,
         topic_id: str | None = None,
         resolution_category: str | None = None,
+        info_message: str | None = None,
         correlation_id: str | None = None,
     ) -> Case:
         """Punto unico para las transiciones que no mueven asignaciones.
@@ -150,6 +153,18 @@ class CaseService:
             )
             uow.cases.save(case)
 
+            if action in {CaseAction.REQUEST_INFO, CaseAction.PROVIDE_INFO}:
+                content = (info_message or "").strip()
+                if not 1 <= len(content) <= 4000:
+                    raise ValidationFailed("Ingrese un mensaje de entre 1 y 4000 caracteres.")
+                uow.cases.add_info_message(
+                    case_id=case.case_id,
+                    case_version=case.row_version,
+                    action=str(action),
+                    author_id=principal.user_id,
+                    content=content,
+                )
+
             if action in {CaseAction.CANCEL, CaseAction.DISCARD}:
                 uow.assignments.close_active(case.case_id, at=_now())
 
@@ -184,6 +199,22 @@ class CaseService:
                 destination=f"student-ref-{case.student_id}",
                 correlation_id=correlation_id,
             )
+        if action is CaseAction.REQUEST_INFO:
+            uow.notifications.push_inbox(
+                recipient_id=case.opened_by,
+                case_id=case.case_id,
+                type_="CASE_INFO_REQUESTED",
+                summary="Su asesor solicito informacion adicional.",
+            )
+        if action is CaseAction.PROVIDE_INFO:
+            active = uow.assignments.active_for_case(case.case_id)
+            if active:
+                uow.notifications.push_inbox(
+                    recipient_id=active.advisor_id,
+                    case_id=case.case_id,
+                    type_="CASE_INFO_PROVIDED",
+                    summary="El estudiante respondio a la solicitud de informacion.",
+                )
         if action is CaseAction.RESOLVE:
             uow.notifications.push_inbox(
                 recipient_id=case.opened_by,
@@ -233,6 +264,11 @@ class CaseService:
                 "created_at": case.created_at.isoformat() if case.created_at else None,
                 "assigned_advisor_id": active.advisor_id if active else None,
                 "relation": str(context.relation),
+                "info_messages": (
+                    uow.cases.list_info_messages(case_id)
+                    if context.relation in {CaseRelation.OWNER, CaseRelation.ASSIGNED_ADVISOR}
+                    else []
+                ),
                 "recommendations": [
                     {
                         "rec_id": r.rec_id,
@@ -259,7 +295,10 @@ class CaseService:
         authorize(principal, Operation.CASE_LIST)
         with self._uow_factory() as uow:
             cases = uow.cases.list_for_actor(
-                actor_id=principal.user_id, role=principal.role, state=state
+                actor_id=principal.user_id,
+                role=principal.role,
+                state=state,
+                program_id=principal.program_id,
             )
             out = []
             for case in cases:

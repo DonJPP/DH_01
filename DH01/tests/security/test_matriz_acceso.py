@@ -9,6 +9,8 @@ from __future__ import annotations
 
 import pytest
 
+from dh01.infrastructure.db.models import StudentProfileCacheRow, UserAccountRow
+
 TEXTO_NOTA = "Contenido reservado de la sesion de asesoria del 12 de octubre."
 
 NEGATIVOS = [
@@ -99,71 +101,123 @@ def test_solo_la_coordinacion_consulta_los_reportes(actores):
     assert actores["asesor"].get("/api/v1/reports/workload").status_code == 403
 
 
-# ---------------------------------------------------------------------------
-# Limitaciones conocidas
-#
-# Las pruebas de abajo NO describen el comportamiento deseado: fijan el que hay
-# hoy y lo rotulan. Existen para que, el dia que el defecto se corrija, fallen y
-# obliguen a actualizar docs/divergencias.md en lugar de que el cambio pase
-# inadvertido. Ver divergencia D-11 y riesgo R-014.
-# ---------------------------------------------------------------------------
-
-
-def test_limitacion_conocida_el_coordinador_de_programa_ve_casos_de_otros_programas(
+def test_el_coordinador_de_programa_solo_consulta_casos_de_su_programa(
     actores, caso_asignado
 ):
-    """D-11 parte B: la lectura no esta acotada al programa del coordinador.
-
-    Marcela Herrera coordina PROG-SIS. El caso pertenece a una estudiante de
-    PROG-SIS, pero la autorizacion no comprueba el programa en ningun momento:
-    concede la lectura a cualquier coordinador de programa.
-
-    La Vision y Alcance dice "monitorear su situacion dentro de los programas"
-    y el Stakeholder Register dice "los estudiantes de su programa academico".
-    El codigo es hoy mas permisivo que el requisito.
-    """
-    r = actores["coord_programa"].get(f"/api/v1/cases/{caso_asignado['case_id']}")
-    assert r.status_code == 200, (
-        "Si esta prueba falla, probablemente se acoto la lectura por programa. "
-        "Es la correccion esperada: actualice D-11 y R-014 y elimine esta prueba."
+    ajeno = actores["estudiante_otro"].post(
+        "/api/v1/cases",
+        json={"title": "Consulta de otro programa", "description": "Necesito orientacion curricular."},
     )
+    assert ajeno.status_code == 201
+    caso_ajeno = ajeno.json()["case_id"]
+    caso_propio = caso_asignado["case_id"]
+    programa = actores["coord_programa"]
+    cola = "/api/v1/cases"
 
-    # Lo que el defecto NO alcanza, y debe seguir siendo cierto:
-    assert actores["coord_programa"].get(
-        f"/api/v1/cases/{caso_asignado['case_id']}/notes"
-    ).status_code == 403
-    assert actores["coord_programa"].get(
-        f"/api/v1/cases/{caso_asignado['case_id']}/history"
-    ).status_code == 403
-    assert actores["coord_programa"].get("/api/v1/reports/workload").status_code == 403
+    for filtro, visibles in (
+        ("", {caso_propio}),
+        ("?state=IN_PROGRESS", {caso_propio}),
+        ("?state=DRAFT", set()),
+    ):
+        respuesta = programa.get(cola + filtro)
+        assert respuesta.status_code == 200
+        assert {caso["case_id"] for caso in respuesta.json()} == visibles
+
+    assert programa.get(f"{cola}/{caso_propio}").status_code == 200
+    respuesta = programa.get(f"{cola}/{caso_ajeno}", params={"program_id": "PROG-IND"})
+    assert respuesta.status_code == 403
+    assert "Consulta de otro programa" not in respuesta.text
+    assert programa.get(f"{cola}?program_id=PROG-IND").json()[0]["case_id"] == caso_propio
+
+    for rol in ("coord_asesoria", "ti"):
+        respuesta = actores[rol].get(cola)
+        assert respuesta.status_code == 200
+        assert {caso["case_id"] for caso in respuesta.json()} == {caso_propio, caso_ajeno}
+        assert actores[rol].get(f"{cola}/{caso_ajeno}").status_code == 200
+
+    assert programa.get(f"{cola}/{caso_propio}/notes").status_code == 403
+    assert programa.get(f"{cola}/{caso_propio}/history").status_code == 403
+    assert programa.get("/api/v1/reports/workload").status_code == 403
 
 
-def test_limitacion_conocida_el_coordinador_de_programa_no_puede_remitir(
-    actores, caso_asignado
+@pytest.mark.parametrize("falta", ["programa_coordinador", "perfil_estudiante"])
+def test_el_coordinador_no_ve_casos_si_no_se_puede_comprobar_el_programa(
+    app, actores, caso_asignado, falta
 ):
-    """D-11 parte A: US-008 no esta habilitada para este rol.
+    ruta = "/api/v1/cases"
+    caso = caso_asignado["case_id"]
+    perfil = actores["estudiante"].get(f"{ruta}/{caso}").json()
+    with app.state.container.session_factory.begin() as session:
+        if falta == "programa_coordinador":
+            session.get(UserAccountRow, "U-COP-001").program_id = None
+        else:
+            session.delete(session.get(StudentProfileCacheRow, perfil["student_id"]))
 
-    La Vision le asigna "remitir estudiantes" como prioridad del sistema y el
-    diagrama de casos de uso de la Evaluacion 2 se lo dibuja. La capacidad de
-    remision existe y esta probada, pero solo para el asesor asignado y el
-    coordinador de asesoria.
-    """
-    r = actores["coord_programa"].post(
-        f"/api/v1/cases/{caso_asignado['case_id']}/referrals",
-        version=caso_asignado["row_version"],
+    programa = actores["coord_programa"]
+    respuesta = programa.get(ruta)
+    assert respuesta.status_code == 200
+    assert respuesta.json() == []
+    assert programa.get(f"{ruta}/{caso}").status_code == 403
+
+
+@pytest.mark.parametrize(
+    "estudiante, estado, esperado",
+    [
+        ("estudiante", "ASSIGNED", 200),
+        ("estudiante", "IN_PROGRESS", 200),
+        ("estudiante_otro", "IN_PROGRESS", 403),
+        ("estudiante", "TRIAGE", 409),
+    ],
+)
+def test_remision_por_coordinador_de_programa(actores, estudiante, estado, esperado):
+    alumno = actores[estudiante]
+    central = actores["coord_asesoria"]
+    programa = actores["coord_programa"]
+    asesor = actores["asesor"]
+    caso = alumno.post(
+        "/api/v1/cases",
+        json={"title": "Orientacion", "description": "Consulta sobre el plan de estudios."},
+    ).json()
+    ruta = f"/api/v1/cases/{caso['case_id']}"
+    caso = alumno.post(f"{ruta}/submissions", version=caso["row_version"]).json()
+    caso = central.post(
+        f"{ruta}/triage", version=caso["row_version"], json={"topic_id": "T-PLAN"}
+    ).json()
+    if estado != "TRIAGE":
+        caso = central.post(
+            f"{ruta}/assignments", version=caso["row_version"], json={"advisor_id": "U-ASE-001"}
+        ).json()
+    if estado == "IN_PROGRESS":
+        caso = asesor.post(f"{ruta}/start", version=caso["row_version"]).json()
+    assert caso["state"] == estado
+
+    respuesta = programa.post(
+        f"{ruta}/referrals",
+        version=caso["row_version"],
         json={
             "to_target": "Asesoria especializada",
             "transfer_note": "El estudiante requiere orientacion curricular especifica.",
         },
     )
-    assert r.status_code == 403, (
-        "Si esta prueba falla, se habilito la remision para el coordinador de "
-        "programa. Actualice D-11 y la matriz de trazabilidad de US-008."
+    assert respuesta.status_code == esperado
+    assert programa.get(f"{ruta}/notes").status_code == 403
+    vista = alumno.get(ruta).json()
+    if esperado != 200:
+        assert vista["state"] == estado
+        assert vista["row_version"] == caso["row_version"]
+        return
+
+    assert vista["state"] == "REASSIGNED"
+    assert vista["assigned_advisor_id"] is None
+    assert asesor.get(f"{ruta}/notes").status_code == 403
+    historial = central.get(f"{ruta}/history").json()
+    assert any(
+        evento["action"] == "CASE_REFERRED" and evento["actor_id"] == "U-COP-001"
+        for evento in historial
     )
 
 
-def test_el_coordinador_de_programa_no_escribe_nada(actores, caso_asignado):
-    """Frontera del defecto: sea cual sea su visibilidad, no muta el sistema."""
+def test_el_coordinador_de_programa_no_puede_documentar_ni_asignar(actores, caso_asignado):
     caso = caso_asignado["case_id"]
     pc = actores["coord_programa"]
 

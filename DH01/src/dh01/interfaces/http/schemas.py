@@ -34,6 +34,10 @@ class ResolveIn(BaseModel):
     resolution_category: str
 
 
+class InfoMessageIn(BaseModel):
+    content: str = Field(min_length=1, max_length=4000)
+
+
 class NoteIn(BaseModel):
     content: str = Field(min_length=1, max_length=8000)
 

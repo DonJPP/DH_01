@@ -70,7 +70,7 @@ _ROLE_MATRIX: dict[Operation, frozenset[Role]] = {
     Operation.CASE_LIST: frozenset({_S, _A, _PC, _AC, _IT}),
     Operation.CASE_TRIAGE: frozenset({_AC}),
     Operation.CASE_ASSIGN: frozenset({_AC}),
-    Operation.CASE_REFER: frozenset({_A, _AC}),
+    Operation.CASE_REFER: frozenset({_A, _AC, _PC}),
     Operation.CASE_TRANSITION: frozenset({_S, _A, _AC}),
     Operation.NOTE_WRITE: frozenset({_A}),
     Operation.NOTE_READ: frozenset({_A, _AC}),
@@ -82,19 +82,11 @@ _ROLE_MATRIX: dict[Operation, frozenset[Role]] = {
 }
 
 # Operaciones que ademas exigen una relacion concreta con el caso.
-#
-# LIMITACION CONOCIDA (divergencia D-11, riesgo R-014).
-# No hay entrada para (CASE_READ, PROGRAM_COORDINATOR) ni para
-# (CASE_LIST, PROGRAM_COORDINATOR), asi que el coordinador de programa lee
-# cualquier caso y no solo los de su propio programa, que es lo que pide la
-# Vision y Alcance. El dato para acotarlo ya existe (Principal.program_id y
-# student_profile_cache.program_id); falta usarlo.
-# El alcance del defecto es visibilidad: las notas privadas le siguen vedadas
-# porque NOTE_READ no lo incluye, y no tiene ninguna operacion de escritura.
-# Se documenta y no se corrige en este incremento; ver docs/divergencias.md.
+# CASE_LIST autoriza la consulta de la cola; el repositorio acota sus filas.
 _RELATION_MATRIX: dict[tuple[Operation, Role], frozenset[CaseRelation]] = {
     (Operation.CASE_EDIT_DRAFT, _S): frozenset({CaseRelation.OWNER}),
     (Operation.CASE_READ, _S): frozenset({CaseRelation.OWNER}),
+    (Operation.CASE_READ, _PC): frozenset({CaseRelation.SAME_PROGRAM}),
     (Operation.CASE_READ, _A): frozenset(
         {CaseRelation.ASSIGNED_ADVISOR, CaseRelation.PREVIOUS_ADVISOR}
     ),
@@ -108,6 +100,7 @@ _RELATION_MATRIX: dict[tuple[Operation, Role], frozenset[CaseRelation]] = {
     (Operation.NOTE_WRITE, _A): frozenset({CaseRelation.ASSIGNED_ADVISOR}),
     (Operation.FOLLOWUP_WRITE, _A): frozenset({CaseRelation.ASSIGNED_ADVISOR}),
     (Operation.CASE_REFER, _A): frozenset({CaseRelation.ASSIGNED_ADVISOR}),
+    (Operation.CASE_REFER, _PC): frozenset({CaseRelation.SAME_PROGRAM}),
     (Operation.HISTORY_READ, _A): frozenset({CaseRelation.ASSIGNED_ADVISOR}),
 }
 

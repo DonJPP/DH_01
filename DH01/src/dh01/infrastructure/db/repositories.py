@@ -110,8 +110,35 @@ class SqlCaseRepository:
                 detail={"case_id": case.case_id},
             )
 
+    def add_info_message(
+        self, *, case_id: str, case_version: int, action: str, author_id: str, content: str
+    ) -> None:
+        self._s.add(
+            m.CaseInfoMessageRow(
+                case_id=case_id, case_version=case_version, action=action,
+                author_id=author_id, content=content,
+            )
+        )
+
+    def list_info_messages(self, case_id: str) -> list[dict]:
+        rows = self._s.scalars(
+            select(m.CaseInfoMessageRow)
+            .where(m.CaseInfoMessageRow.case_id == case_id)
+            .order_by(m.CaseInfoMessageRow.case_version)
+        )
+        return [
+            {
+                "action": row.action,
+                "author_id": row.author_id,
+                "content": row.content,
+                "created_at": row.created_at.isoformat(),
+            }
+            for row in rows
+        ]
+
     def list_for_actor(
-        self, *, actor_id: str, role: Role, state: str | None = None
+        self, *, actor_id: str, role: Role, state: str | None = None,
+        program_id: str | None = None,
     ) -> list[Case]:
         stmt = select(m.CaseRow)
         if role is Role.STUDENT:
@@ -122,8 +149,13 @@ class SqlCaseRepository:
                 m.CaseAssignmentRow.ended_at.is_(None),
             )
             stmt = stmt.where(m.CaseRow.case_id.in_(active))
-        # Coordinadores y TI ven la cola completa; la restriccion fina la
-        # aplica la autorizacion al abrir cada caso.
+        elif role is Role.PROGRAM_COORDINATOR:
+            if not program_id:
+                return []
+            stmt = stmt.join(
+                m.StudentProfileCacheRow,
+                m.StudentProfileCacheRow.student_id == m.CaseRow.student_id,
+            ).where(m.StudentProfileCacheRow.program_id == program_id)
         if state:
             stmt = stmt.where(m.CaseRow.state == state)
         stmt = stmt.order_by(m.CaseRow.created_at.desc())
