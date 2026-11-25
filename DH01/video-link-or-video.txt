@@ -1,0 +1,56 @@
+DH-01 - Evaluacion 3
+Video de sustentacion (5-6 minutos)
+
+Equipo: Donald Pimienta Perez, Orlando Palma Merino, Julian Porto Rangel
+
+ENLACE: [pendiente de completar antes de la entrega]
+
+
+-------------------------------------------------------------------
+Guion propuesto, ajustado a los tramos que pide la evaluacion
+-------------------------------------------------------------------
+
+0:00 - 0:45   CONTEXTO
+  - El problema: solicitudes por canales fragmentados, sin responsable
+    claro, sin historial y con notas sensibles mal guardadas.
+  - Alcance del incremento: el vertical slice de la seccion 12, mas el
+    historial de auditoria y la bandeja interna.
+  - Lo que funciona hoy, en una frase: un caso completo desde el envio
+    hasta el cierre, con la nota privada protegida.
+
+0:45 - 2:00   ARQUITECTURA
+  - Mostrar docs/vistas/V-COMP-IMPL.png junto al arbol de src/dh01/:
+    la vista y las carpetas son la misma cosa.
+  - Nombrar las dos decisiones que se materializaron:
+      ADR-002  nota y recomendacion separadas, cifrado en la aplicacion
+      ADR-007  version del caso en el contrato (decision nueva)
+  - Mencionar T-ARCH-01: la regla de dependencias la verifica una prueba,
+    no una revision manual.
+
+2:00 - 4:45   DEMOSTRACION
+  - Seguir el recorrido del README, seccion 2.
+  - Obligatorio mostrar al menos un caso de error en vivo:
+      asignar a Nelson Gomez (ausente)  ->  409 ADVISOR_UNAVAILABLE
+  - El momento central: paso 5 y paso 7 seguidos. Patricia escribe la
+    nota; Laura abre el mismo caso y ve la recomendacion pero no la nota.
+  - Cerrar con la pestana de Auditoria sobre ese mismo caso.
+
+4:45 - 6:00   EVIDENCIA Y LIMITES
+  - Ejecutar ./scripts/pruebas.sh en vivo: 230 pruebas.
+  - Abrir la base con sqlite3 y mostrar que el texto de la nota no esta.
+  - Mostrar evidence/T-CON-01: diez carreras, 10/10 una sola ganadora.
+  - Divergencias: nombrar D-01 (la concurrencia subio al contrato),
+    D-04 (hizo falta la relacion PREVIOUS_ADVISOR) y D-08 (la evidencia
+    de cifrado estuvo a punto de ser decorativa por el modo WAL).
+  - Decir en voz alta lo que NO se demuestra: T-PERF-01 y T-UX-01 no se
+    ejecutaron, y no se afirma nada sobre rendimiento ni usabilidad.
+
+-------------------------------------------------------------------
+Antes de grabar
+-------------------------------------------------------------------
+  rm -f dh01.db dh01.db-wal dh01.db-shm
+  ./scripts/iniciar.sh
+  (en otra terminal, opcional)  ./scripts/worker.sh --interval 10
+
+Evitar que la grabacion sea solo navegacion por pantallas: cada tramo
+debe conectar una decision con un resultado observable.

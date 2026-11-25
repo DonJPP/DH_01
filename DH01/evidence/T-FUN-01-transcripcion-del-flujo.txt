@@ -1,0 +1,198 @@
+DH-01 - Transcripcion del vertical slice
+Fecha (UTC): 2026-11-09T01:44:57+00:00
+Equipo: Donald Pimienta Perez, Orlando Palma Merino, Julian Porto Rangel
+==============================================================================
+
+1. El estudiante crea la solicitud y la envia (US-001)
+------------------------------------------------------
+  Laura Rojas (estudiante)
+  POST /api/v1/cases
+  -> HTTP 201  {"case_id": "C-2b8d8d5c8c06", "state": "DRAFT", "row_version": 0}
+     El dueno del caso sale de la sesion, no del cuerpo (RN-10).
+
+  Laura Rojas (estudiante)
+  POST /api/v1/cases/C-2b8d8d5c8c06/submissions   [If-Match: 0]
+  -> HTTP 200  {"case_id": "C-2b8d8d5c8c06", "state": "SUBMITTED", "row_version": 1}
+     DRAFT -> SUBMITTED.
+
+
+2. La coordinacion clasifica y consulta la politica de ruteo (US-005, US-006)
+-----------------------------------------------------------------------------
+  Diego Salas (coord. de asesoria)
+  POST /api/v1/cases/C-2b8d8d5c8c06/triage   [If-Match: 1]
+  -> HTTP 200  {"case_id": "C-2b8d8d5c8c06", "state": "TRIAGE", "row_version": 2}
+     SUBMITTED -> TRIAGE.
+
+  Diego Salas (coord. de asesoria)
+  GET /api/v1/cases/C-2b8d8d5c8c06/routing-suggestion
+  -> HTTP 200  {"suggestion": {"advisor_id": "U-ASE-001", "full_name": "Patricia Moreno", "policy_version": "POL-2026-2.1", "strategy": "PROGRAM_THEN_TOPIC"}}
+     La sugerencia proviene de la politica versionada (ADR-004).
+
+
+3. No se asigna a un asesor marcado como no disponible (US-007, RN-03)
+----------------------------------------------------------------------
+  Diego Salas (coord. de asesoria)
+  POST /api/v1/cases/C-2b8d8d5c8c06/assignments   [If-Match: 2]
+  -> HTTP 409  {"error": "ADVISOR_UNAVAILABLE", "message": "El asesor Nelson Gomez esta marcado como no disponible.", "detail": {"advisor_id": "U-ASE-003"}}
+     Nelson Gomez esta ausente: 409 ADVISOR_UNAVAILABLE y el caso no cambia.
+
+
+4. Asignacion valida y conflicto de version (QS-03)
+---------------------------------------------------
+  Diego Salas (coord. de asesoria)
+  POST /api/v1/cases/C-2b8d8d5c8c06/assignments   [If-Match: 2]
+  -> HTTP 200  {"case_id": "C-2b8d8d5c8c06", "state": "ASSIGNED", "row_version": 3, "advisor_id": "U-ASE-001", "policy_version": "POL-2026-2.1"}
+     TRIAGE -> ASSIGNED. Se abre la unica asignacion activa.
+
+  Diego Salas (coord. de asesoria)
+  POST /api/v1/cases/C-2b8d8d5c8c06/assignments   [If-Match: 2]
+  -> HTTP 412  {"error": "VERSION_CONFLICT", "message": "El caso fue modificado por otra operacion. Recargue y reintente.", "detail": {"expected": 2, "current": 3}}
+     Segundo coordinador con la version anterior: 412 VERSION_CONFLICT.
+
+
+5. El asesor inicia la atencion y documenta (US-009, US-010)
+------------------------------------------------------------
+  Patricia Moreno (asesora asignada)
+  POST /api/v1/cases/C-2b8d8d5c8c06/start   [If-Match: 3]
+  -> HTTP 200  {"case_id": "C-2b8d8d5c8c06", "state": "IN_PROGRESS", "row_version": 4}
+     ASSIGNED -> IN_PROGRESS.
+
+  Patricia Moreno (asesora asignada)
+  POST /api/v1/cases/C-2b8d8d5c8c06/notes
+  -> HTTP 201  {"note_id": "NOT-c9e4cd727d7e", "case_id": "C-2b8d8d5c8c06", "created_at": "2026-11-09T01:44:58.009338+00:00"}
+     La nota se cifra en C-API antes de persistir (ADR-002).
+
+  Patricia Moreno (asesora asignada)
+  POST /api/v1/cases/C-2b8d8d5c8c06/recommendations
+  -> HTTP 201  {"rec_id": "REC-99c9d595977f", "case_id": "C-2b8d8d5c8c06", "created_at": "2026-11-09T01:44:58.015295+00:00"}
+     Entidad distinta de la nota, visible para el estudiante.
+
+
+6. Matriz de acceso a la nota privada (CL-003, QS-01, T-SEC-01)
+---------------------------------------------------------------
+  Laura Rojas (estudiante)
+  GET /api/v1/cases/C-2b8d8d5c8c06/notes
+  -> HTTP 403  {"error": "ACCESS_DENIED", "message": "El actor no tiene permiso para realizar esta operacion.", "detail": {"operation": "NOTE_READ", "role": "STUDENT"}}
+     denegado: es el dueno del caso, pero la nota no le corresponde
+
+  Julian Mendez (otro estudiante)
+  GET /api/v1/cases/C-2b8d8d5c8c06/notes
+  -> HTTP 403  {"error": "ACCESS_DENIED", "message": "El actor no tiene permiso para realizar esta operacion.", "detail": {"operation": "NOTE_READ", "role": "STUDENT"}}
+     denegado: otro estudiante
+
+  Ricardo Castro (asesor sin relacion)
+  GET /api/v1/cases/C-2b8d8d5c8c06/notes
+  -> HTTP 403  {"error": "ACCESS_DENIED", "message": "El actor no tiene permiso para realizar esta operacion.", "detail": {"operation": "NOTE_READ", "role": "ADVISOR"}}
+     denegado: asesor sin relacion con el caso
+
+  Marcela Herrera (coord. de programa)
+  GET /api/v1/cases/C-2b8d8d5c8c06/notes
+  -> HTTP 403  {"error": "ACCESS_DENIED", "message": "El actor no tiene permiso para realizar esta operacion.", "detail": {"operation": "NOTE_READ", "role": "PROGRAM_COORDINATOR"}}
+     denegado: coordinador de programa
+
+  Mesa de Servicios TI
+  GET /api/v1/cases/C-2b8d8d5c8c06/notes
+  -> HTTP 403  {"error": "ACCESS_DENIED", "message": "El actor no tiene permiso para realizar esta operacion.", "detail": {"operation": "NOTE_READ", "role": "IT_SERVICES"}}
+     denegado: Servicios de TI
+
+  Patricia Moreno (asesora asignada)
+  GET /api/v1/cases/C-2b8d8d5c8c06/notes
+  -> HTTP 200  [{"note_id": "NOT-c9e4cd727d7e", "author_id": "U-ASE-001", "content": "El estudiante muestra sobrecarga. Revisar prerrequisitos.", "created_at": "2026-11-09T01:44:58.009338"}]
+     permitido: asesora asignada
+
+  Diego Salas (coord. de asesoria)
+  GET /api/v1/cases/C-2b8d8d5c8c06/notes
+  -> HTTP 200  [{"note_id": "NOT-c9e4cd727d7e", "author_id": "U-ASE-001", "content": "El estudiante muestra sobrecarga. Revisar prerrequisitos.", "created_at": "2026-11-09T01:44:58.009338"}]
+     permitido: coordinador de asesoria
+
+
+7. Lo que ve el estudiante (US-004, US-010)
+-------------------------------------------
+  Laura Rojas (estudiante)
+  GET /api/v1/cases/C-2b8d8d5c8c06
+  -> HTTP 200  {"case_id": "C-2b8d8d5c8c06", "title": "Choque de horarios en el periodo 2026-2", "description": "Calculo III y Estadistica coinciden el martes. Quiero saber que alternativas tengo sin atrasar mi plan de estudios.", "...
+     Estado, asesor y recomendaciones. Sin campo de notas.
+
+  Claves de la respuesta: ['assigned_advisor_id', 'case_id', 'created_at', 'description', 'follow_ups', 'policy_version', 'recommendations', 'relation', 'resolution_category', 'row_version', 'state', 'student_id', 'student_profile', 'title', 'topic_id']
+  Contiene la palabra 'sobrecarga': NO
+
+
+8. Resolucion con categoria y cierre (US-012, RN-11)
+----------------------------------------------------
+  Patricia Moreno (asesora asignada)
+  POST /api/v1/cases/C-2b8d8d5c8c06/resolutions   [If-Match: 4]
+  -> HTTP 422  {"error": "VALIDATION_FAILED", "message": "Categoria de resolucion no reconocida.", "detail": {"allowed": ["ORIENTACION_ENTREGADA", "DERIVADO_A_OTRA_UNIDAD", "SIN_RESPUESTA_DEL_ESTUDIANTE", "FUERA_DE_ALCANCE"]}}
+     422: la categoria debe pertenecer al catalogo.
+
+  Patricia Moreno (asesora asignada)
+  POST /api/v1/cases/C-2b8d8d5c8c06/resolutions   [If-Match: 4]
+  -> HTTP 200  {"case_id": "C-2b8d8d5c8c06", "state": "RESOLVED", "row_version": 5}
+     IN_PROGRESS -> RESOLVED.
+
+  Diego Salas (coord. de asesoria)
+  POST /api/v1/cases/C-2b8d8d5c8c06/closures   [If-Match: 5]
+  -> HTTP 200  {"case_id": "C-2b8d8d5c8c06", "state": "CLOSED", "row_version": 6}
+     RESOLVED -> CLOSED.
+
+
+9. Historial de auditoria (US-017, QS-06)
+-----------------------------------------
+  Diego Salas (coord. de asesoria)
+  GET /api/v1/cases/C-2b8d8d5c8c06/history
+  -> HTTP 200  [{"audit_id": "AUD-ec9dd09e21ff", "actor_id": "U-EST-001", "actor_role": "STUDENT", "action": "CASE_DRAFT_CREATED", "occurred_at": "2026-11-09T01:44:57.958558", "before_after": {"after": {"state": "DRAFT"}}, "correlat...
+     Un evento por mutacion aceptada, en orden.
+
+    2026-11-09T01:44:57  CASE_DRAFT_CREATED         STUDENT                {"after": {"state": "DRAFT"}}
+    2026-11-09T01:44:57  CASE_SUBMIT                STUDENT                {"before": {"state": "DRAFT"}, "after": {"state": "SUBMITTED"}}
+    2026-11-09T01:44:57  CASE_TRIAGE                ADVISING_COORDINATOR   {"before": {"state": "SUBMITTED"}, "after": {"state": "TRIAGE"}}
+    2026-11-09T01:44:57  CASE_ASSIGNED              ADVISING_COORDINATOR   {"before": {"state": "TRIAGE"}, "after": {"state": "ASSIGNED", "advisor_id": "U-ASE-001"}}
+    2026-11-09T01:44:58  CASE_START_WORK            ADVISOR                {"before": {"state": "ASSIGNED"}, "after": {"state": "IN_PROGRESS"}}
+    2026-11-09T01:44:58  NOTE_CREATED               ADVISOR                {"after": {"note_id": "NOT-c9e4cd727d7e", "length": 57}}
+    2026-11-09T01:44:58  RECOMMENDATION_PUBLISHED   ADVISOR                {"after": {"rec_id": "REC-99c9d595977f"}}
+    2026-11-09T01:44:58  CASE_RESOLVE               ADVISOR                {"before": {"state": "IN_PROGRESS"}, "after": {"state": "RESOLVED"}}
+    2026-11-09T01:44:58  CASE_CLOSE                 ADVISING_COORDINATOR   {"before": {"state": "RESOLVED"}, "after": {"state": "CLOSED"}}
+
+  El historial contiene texto de la nota: NO
+
+  Laura Rojas (estudiante)
+  GET /api/v1/cases/C-2b8d8d5c8c06/history
+  -> HTTP 403  {"error": "ACCESS_DENIED", "message": "El actor no tiene permiso para realizar esta operacion.", "detail": {"operation": "HISTORY_READ", "role": "STUDENT"}}
+     El estudiante no consulta el historial.
+
+
+10. Bandeja interna y entrega de correo por el worker (ADR-005)
+---------------------------------------------------------------
+  Patricia Moreno (asesora asignada)
+  GET /api/v1/notifications
+  -> HTTP 200  [{"notif_id": "NTF-363067bf73e3", "case_id": "C-2b8d8d5c8c06", "type": "CASE_ASSIGNED", "summary": "Se le asigno el caso C-2b8d8d5c8c06.", "created_at": "2026-11-09T01:44:57.993978", "read_at": null}]
+     Aviso interno escrito en la misma transaccion de la asignacion.
+
+  Laura Rojas (estudiante)
+  GET /api/v1/notifications
+  -> HTTP 200  [{"notif_id": "NTF-f048d52ef0c7", "case_id": "C-2b8d8d5c8c06", "type": "CASE_RESOLVED", "summary": "Su caso fue resuelto. Revise las recomendaciones.", "created_at": "2026-11-09T01:44:58.054106", "read_at": null}, {"n...
+     Avisos del estudiante: recomendacion publicada y caso resuelto.
+
+  Worker: entrega de los eventos acumulados en el outbox
+  -> reclamadas=3 enviadas=3 reintento=0 retenidas=0
+     X-MAIL <- CaseSubmitted para student-ref-U-EST-001
+     X-MAIL <- CaseAssigned para advisor-ref-U-ASE-001
+     X-MAIL <- CaseResolved para student-ref-U-EST-001
+
+
+11. Reportes operativos (US-015, US-016)
+----------------------------------------
+  Diego Salas (coord. de asesoria)
+  GET /api/v1/reports/workload
+  -> HTTP 200  [{"advisor_id": "U-ASE-003", "full_name": "Nelson Gomez", "available": false, "open_cases": 0}, {"advisor_id": "U-ASE-001", "full_name": "Patricia Moreno", "available": true, "open_cases": 1}, {"advisor_id": "U-ASE-00...
+
+  Diego Salas (coord. de asesoria)
+  GET /api/v1/reports/demand
+  -> HTTP 200  [{"topic_id": "T-CURSOS", "name": "Seleccion de cursos", "cases": 1}, {"topic_id": "T-ORIENT", "name": "Orientacion profesional", "cases": 0}, {"topic_id": "T-PLAN", "name": "Planificacion academica", "cases": 0}, {"t...
+
+  Laura Rojas (estudiante)
+  GET /api/v1/reports/workload
+  -> HTTP 403  {"error": "ACCESS_DENIED", "message": "El actor no tiene permiso para realizar esta operacion.", "detail": {"operation": "REPORTS_READ", "role": "STUDENT"}}
+     El estudiante no accede a los reportes.
+
+==============================================================================
+Fin de la transcripcion.

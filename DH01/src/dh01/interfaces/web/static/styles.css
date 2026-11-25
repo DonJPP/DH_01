@@ -1,0 +1,379 @@
+/* Hoja de estilos de la consola de demostracion de DH-01.
+   Criterio: parecerse a una herramienta administrativa universitaria, densa y
+   legible, no a una pagina de producto. Sin degradados ni sombras difusas. */
+
+:root {
+  --tinta: #1b1f24;
+  --tinta-suave: #4a5460;
+  --papel: #f4f2ed;
+  --papel-alto: #ffffff;
+  --linea: #c9c4b8;
+  --linea-fina: #e0dcd2;
+  --acento: #7a2f1d;
+  --acento-claro: #f0e4e0;
+  --verde: #2f5d3a;
+  --ambar: #8a6410;
+  --rojo: #9a2222;
+  --serif: "Iowan Old Style", "Palatino Linotype", Palatino, Georgia, serif;
+  --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif;
+  --mono: "SF Mono", "Cascadia Mono", Menlo, Consolas, monospace;
+}
+
+* { box-sizing: border-box; }
+
+body {
+  margin: 0;
+  background: var(--papel);
+  color: var(--tinta);
+  font-family: var(--sans);
+  font-size: 14px;
+  line-height: 1.5;
+}
+
+/* ---- cabecera institucional ---- */
+
+header.marco {
+  border-bottom: 2px solid var(--tinta);
+  background: var(--papel-alto);
+}
+
+.marco-interno {
+  max-width: 1180px;
+  margin: 0 auto;
+  padding: 14px 24px 12px;
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 24px;
+}
+
+.marca h1 {
+  font-family: var(--serif);
+  font-size: 21px;
+  font-weight: 600;
+  margin: 0;
+  letter-spacing: -0.01em;
+}
+
+.marca p {
+  margin: 2px 0 0;
+  font-size: 11.5px;
+  color: var(--tinta-suave);
+  text-transform: uppercase;
+  letter-spacing: 0.09em;
+}
+
+.sesion {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 13px;
+}
+
+.sesion label {
+  color: var(--tinta-suave);
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+}
+
+select, input, textarea, button {
+  font-family: inherit;
+  font-size: 13px;
+  color: var(--tinta);
+}
+
+select, input[type="text"], input[type="datetime-local"], textarea {
+  border: 1px solid var(--linea);
+  background: var(--papel-alto);
+  padding: 6px 8px;
+  border-radius: 2px;
+  width: 100%;
+}
+
+textarea { resize: vertical; min-height: 72px; line-height: 1.45; }
+
+select:focus, input:focus, textarea:focus {
+  outline: 2px solid var(--acento);
+  outline-offset: -1px;
+}
+
+.sesion select { width: auto; min-width: 230px; }
+
+/* ---- navegacion ---- */
+
+nav.pestanas {
+  max-width: 1180px;
+  margin: 0 auto;
+  padding: 0 24px;
+  display: flex;
+  gap: 2px;
+  border-bottom: 1px solid var(--linea);
+}
+
+nav.pestanas button {
+  background: transparent;
+  border: none;
+  border-bottom: 3px solid transparent;
+  padding: 11px 14px;
+  cursor: pointer;
+  color: var(--tinta-suave);
+  font-size: 13px;
+  letter-spacing: 0.01em;
+}
+
+nav.pestanas button:hover { color: var(--tinta); }
+
+nav.pestanas button[aria-selected="true"] {
+  color: var(--acento);
+  border-bottom-color: var(--acento);
+  font-weight: 600;
+}
+
+/* ---- estructura ---- */
+
+main {
+  max-width: 1180px;
+  margin: 0 auto;
+  padding: 20px 24px 60px;
+}
+
+.columnas {
+  display: grid;
+  grid-template-columns: 360px 1fr;
+  gap: 22px;
+  align-items: start;
+}
+
+@media (max-width: 900px) {
+  .columnas { grid-template-columns: 1fr; }
+}
+
+section.bloque {
+  background: var(--papel-alto);
+  border: 1px solid var(--linea);
+  margin-bottom: 18px;
+}
+
+section.bloque > h2 {
+  margin: 0;
+  padding: 9px 14px;
+  font-family: var(--serif);
+  font-size: 14.5px;
+  font-weight: 600;
+  border-bottom: 1px solid var(--linea-fina);
+  background: #faf9f6;
+}
+
+section.bloque > .cuerpo { padding: 14px; }
+
+.campo { margin-bottom: 12px; }
+
+.campo > label {
+  display: block;
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--tinta-suave);
+  margin-bottom: 4px;
+}
+
+.fila { display: flex; gap: 8px; align-items: flex-end; }
+.fila > * { flex: 1; }
+.fila > .angosto { flex: 0 0 auto; }
+
+/* ---- botones ---- */
+
+button.accion {
+  background: var(--tinta);
+  color: var(--papel-alto);
+  border: 1px solid var(--tinta);
+  padding: 7px 14px;
+  border-radius: 2px;
+  cursor: pointer;
+  letter-spacing: 0.01em;
+}
+
+button.accion:hover { background: #000; }
+button.accion:disabled { background: #9aa0a8; border-color: #9aa0a8; cursor: not-allowed; }
+
+button.compacta { padding: 4px 8px; font-size: 11.5px; white-space: nowrap; }
+
+button.secundaria {
+  background: var(--papel-alto);
+  color: var(--tinta);
+  border: 1px solid var(--linea);
+  padding: 6px 12px;
+  border-radius: 2px;
+  cursor: pointer;
+}
+
+button.secundaria:hover { border-color: var(--tinta); }
+
+button.peligro { border-color: var(--rojo); color: var(--rojo); }
+
+/* ---- tablas ---- */
+
+table { width: 100%; border-collapse: collapse; font-size: 13px; table-layout: fixed; }
+table td, table th { overflow-wrap: anywhere; }
+
+table th {
+  text-align: left;
+  font-size: 10.5px;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--tinta-suave);
+  font-weight: 600;
+  padding: 7px 10px;
+  border-bottom: 1px solid var(--linea);
+}
+
+table td {
+  padding: 8px 10px;
+  border-bottom: 1px solid var(--linea-fina);
+  vertical-align: top;
+}
+
+table tbody tr:hover { background: #faf9f6; }
+table tbody tr.activa { background: var(--acento-claro); }
+table tbody tr { cursor: pointer; }
+table tbody tr.sin-click { cursor: default; }
+
+/* ---- indicadores ---- */
+
+.estado {
+  display: inline-block;
+  font-family: var(--mono);
+  font-size: 10.5px;
+  letter-spacing: 0.04em;
+  padding: 2px 6px;
+  border: 1px solid var(--linea);
+  border-radius: 2px;
+  background: #faf9f6;
+  white-space: nowrap;
+}
+
+.estado.en-curso { border-color: var(--verde); color: var(--verde); }
+.estado.espera { border-color: var(--ambar); color: var(--ambar); }
+.estado.cerrado { border-color: var(--tinta-suave); color: var(--tinta-suave); }
+.estado.excepcion { border-color: var(--rojo); color: var(--rojo); }
+
+.etiqueta-rol {
+  font-size: 10.5px;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--tinta-suave);
+}
+
+/* ---- mensajes ---- */
+
+/* Los avisos flotan sobre la esquina para no desplazar el contenido. */
+#avisos {
+  position: fixed;
+  top: 14px;
+  right: 18px;
+  z-index: 40;
+  width: 330px;
+  max-width: calc(100vw - 36px);
+  pointer-events: none;
+}
+
+#avisos .aviso {
+  pointer-events: auto;
+  box-shadow: 0 1px 0 rgba(27, 31, 36, 0.12);
+}
+
+.aviso {
+  border-left: 4px solid var(--tinta);
+  background: var(--papel-alto);
+  border-top: 1px solid var(--linea-fina);
+  border-right: 1px solid var(--linea-fina);
+  border-bottom: 1px solid var(--linea-fina);
+  padding: 9px 12px;
+  margin-bottom: 8px;
+  font-size: 13px;
+}
+
+.aviso.ok { border-left-color: var(--verde); }
+.aviso.error { border-left-color: var(--rojo); }
+.aviso .codigo {
+  font-family: var(--mono);
+  font-size: 11px;
+  color: var(--tinta-suave);
+  display: block;
+  margin-top: 2px;
+}
+
+.vacio {
+  color: var(--tinta-suave);
+  font-style: italic;
+  padding: 14px;
+  font-size: 13px;
+}
+
+/* ---- detalle de caso ---- */
+
+.datos-caso { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px 20px; }
+
+.dato dt {
+  font-size: 10.5px;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--tinta-suave);
+  margin: 0;
+}
+
+.dato dd { margin: 1px 0 0; font-size: 13px; }
+
+.texto-largo {
+  white-space: pre-wrap;
+  background: #faf9f6;
+  border: 1px solid var(--linea-fina);
+  padding: 10px;
+  font-size: 13px;
+  line-height: 1.55;
+}
+
+.entrada-lista {
+  border-bottom: 1px solid var(--linea-fina);
+  padding: 10px 0;
+}
+
+.entrada-lista:last-child { border-bottom: none; }
+
+.entrada-lista .meta {
+  font-size: 11px;
+  color: var(--tinta-suave);
+  margin-bottom: 3px;
+  font-family: var(--mono);
+}
+
+.nota-privada { border-left: 3px solid var(--acento); padding-left: 10px; }
+
+.reservado {
+  border: 1px dashed var(--linea);
+  padding: 12px;
+  font-size: 12.5px;
+  color: var(--tinta-suave);
+  background: #faf9f6;
+}
+
+.registro {
+  font-family: var(--mono);
+  font-size: 11.5px;
+  line-height: 1.6;
+}
+
+.registro .linea { padding: 4px 0; border-bottom: 1px solid var(--linea-fina); }
+.registro .accion-aud { color: var(--acento); }
+
+footer.pie {
+  max-width: 1180px;
+  margin: 0 auto;
+  padding: 16px 24px 30px;
+  font-size: 11.5px;
+  color: var(--tinta-suave);
+  border-top: 1px solid var(--linea);
+}
+
+.oculto { display: none !important; }

@@ -1,0 +1,31 @@
+DH-01 - Evidencia de asignacion concurrente (T-CON-01 / QS-03)
+Fecha (UTC): 2026-11-09T01:44:05+00:00
+Repeticiones: 10
+Escenario: dos coordinadores leen la misma version del caso y asignan a asesores distintos al mismo tiempo.
+==========================================================================
+
+  #  coordinador A    coordinador B     activas  veredicto
+--------------------------------------------------------------------------
+  1  HTTP 200         HTTP 412                1  correcto
+  2  HTTP 412         HTTP 200                1  correcto
+  3  HTTP 200         HTTP 412                1  correcto
+  4  HTTP 200         HTTP 412                1  correcto
+  5  HTTP 412         HTTP 200                1  correcto
+  6  HTTP 412         HTTP 200                1  correcto
+  7  HTTP 412         HTTP 200                1  correcto
+  8  HTTP 412         HTTP 200                1  correcto
+  9  HTTP 412         HTTP 200                1  correcto
+ 10  HTTP 412         HTTP 200                1  correcto
+--------------------------------------------------------------------------
+
+Repeticiones con exactamente una asignacion ganadora: 10/10
+Anomalias (dos exitos o dos asignaciones activas):    0
+
+Mecanismos que producen este resultado:
+  1. Bloqueo optimista: el UPDATE del caso lleva row_version en el
+     WHERE, de modo que el perdedor afecta cero filas y recibe 412.
+  2. Indice unico parcial ux_case_assignment_active sobre
+     case_assignment(case_id) donde ended_at IS NULL, que impide una
+     segunda asignacion activa aunque la aplicacion fallara.
+
+Limitacion declarada: SQLite serializa las escrituras, por lo que este ejercicio no reproduce la concurrencia real de PostgreSQL. Ver docs/divergencias.md, entrada D-02.

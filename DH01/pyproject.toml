@@ -1,0 +1,11 @@
+[project]
+name = "dh01"
+version = "0.3.0"
+description = "DH-01 - Sistema de Gestion de Casos de Asesoria Academica. Incremento de la Evaluacion 3."
+requires-python = ">=3.11"
+
+[tool.pytest.ini_options]
+pythonpath = ["src", "."]
+testpaths = ["tests"]
+addopts = "-ra"
+markers = []

@@ -1,0 +1,11 @@
+# Versiones con las que se ejecuto la suite registrada en
+# evidence/resultado-pruebas.txt (Python 3.13.18).
+# Se fijan con >= porque el codigo no usa nada posterior a estas versiones;
+# si se requiere una reproduccion exacta, cambie >= por ==.
+fastapi>=0.115,<1.0
+uvicorn[standard]>=0.30
+sqlalchemy>=2.0,<3.0
+pydantic>=2.7,<3.0
+cryptography>=42.0
+pytest>=8.0
+httpx>=0.27

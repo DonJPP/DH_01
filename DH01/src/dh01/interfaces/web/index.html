@@ -1,0 +1,196 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>DH-01 · Gestion de Casos de Asesoria Academica</title>
+<link rel="stylesheet" href="/static/styles.css">
+</head>
+<body>
+
+<header class="marco">
+  <div class="marco-interno">
+    <div class="marca">
+      <h1>Oficina de Exito Estudiantil y Asesoria Academica</h1>
+      <p>DH-01 &middot; Incremento Evaluacion 3 &middot; Datos sinteticos</p>
+    </div>
+    <div class="sesion">
+      <label for="selector-sujeto">Actuar como</label>
+      <select id="selector-sujeto"></select>
+    </div>
+  </div>
+  <nav class="pestanas" id="pestanas"></nav>
+</header>
+
+<main>
+  <div id="avisos"></div>
+
+  <!-- ============ ESTUDIANTE ============ -->
+  <div id="vista-estudiante" class="vista oculto">
+    <div class="columnas">
+      <div>
+        <section class="bloque">
+          <h2>Nueva solicitud de asesoria</h2>
+          <div class="cuerpo">
+            <div class="campo">
+              <label for="nuevo-titulo">Asunto</label>
+              <input type="text" id="nuevo-titulo" maxlength="160"
+                     placeholder="Ej. Choque de horarios en el periodo 2026-2">
+            </div>
+            <div class="campo">
+              <label for="nuevo-detalle">Describa su inquietud academica</label>
+              <textarea id="nuevo-detalle" maxlength="4000"
+                        placeholder="Explique su situacion con el mayor detalle posible."></textarea>
+            </div>
+            <div class="campo">
+              <label for="nuevo-tema">Tema (opcional)</label>
+              <select id="nuevo-tema"></select>
+            </div>
+            <button class="accion" id="btn-crear">Guardar borrador</button>
+          </div>
+        </section>
+
+        <section class="bloque">
+          <h2>Mis solicitudes</h2>
+          <div id="lista-estudiante"></div>
+        </section>
+      </div>
+
+      <div>
+        <section class="bloque">
+          <h2>Detalle de la solicitud</h2>
+          <div class="cuerpo" id="detalle-estudiante">
+            <p class="vacio">Seleccione una solicitud de la lista.</p>
+          </div>
+        </section>
+        <section class="bloque">
+          <h2>Mis avisos</h2>
+          <div id="bandeja-estudiante"></div>
+        </section>
+      </div>
+    </div>
+  </div>
+
+  <!-- ============ ASESOR ============ -->
+  <div id="vista-asesor" class="vista oculto">
+    <div class="columnas">
+      <div>
+        <section class="bloque">
+          <h2>Casos asignados</h2>
+          <div id="lista-asesor"></div>
+        </section>
+        <section class="bloque">
+          <h2>Mis avisos</h2>
+          <div id="bandeja-asesor"></div>
+        </section>
+      </div>
+
+      <div>
+        <section class="bloque">
+          <h2>Atencion del caso</h2>
+          <div class="cuerpo" id="detalle-asesor">
+            <p class="vacio">Seleccione un caso asignado.</p>
+          </div>
+        </section>
+      </div>
+    </div>
+  </div>
+
+  <!-- ============ COORDINACION ============ -->
+  <div id="vista-coordinacion" class="vista oculto">
+    <div class="columnas">
+      <div>
+        <section class="bloque">
+          <h2>Cola de casos</h2>
+          <div class="cuerpo" style="padding-bottom:0">
+            <div class="campo">
+              <label for="filtro-estado">Filtrar por estado</label>
+              <select id="filtro-estado">
+                <option value="">Todos</option>
+                <option value="SUBMITTED">SUBMITTED</option>
+                <option value="TRIAGE">TRIAGE</option>
+                <option value="ASSIGNED">ASSIGNED</option>
+                <option value="IN_PROGRESS">IN_PROGRESS</option>
+                <option value="MORE_INFO">MORE_INFO</option>
+                <option value="REASSIGNED">REASSIGNED</option>
+                <option value="RESOLVED">RESOLVED</option>
+                <option value="CLOSED">CLOSED</option>
+                <option value="CANCELLED">CANCELLED</option>
+              </select>
+            </div>
+          </div>
+          <div id="lista-coordinacion"></div>
+        </section>
+
+        <section class="bloque">
+          <h2>Disponibilidad de asesores</h2>
+          <div id="tabla-asesores"></div>
+        </section>
+      </div>
+
+      <div>
+        <section class="bloque">
+          <h2>Gestion del caso</h2>
+          <div class="cuerpo" id="detalle-coordinacion">
+            <p class="vacio">Seleccione un caso de la cola.</p>
+          </div>
+        </section>
+      </div>
+    </div>
+  </div>
+
+  <!-- ============ HISTORIAL ============ -->
+  <div id="vista-historial" class="vista oculto">
+    <section class="bloque">
+      <h2>Historial de auditoria</h2>
+      <div class="cuerpo">
+        <div class="fila" style="margin-bottom:14px">
+          <div class="campo" style="margin-bottom:0">
+            <label for="historial-caso">Identificador del caso</label>
+            <input type="text" id="historial-caso" placeholder="C-xxxxxxxxxxxx">
+          </div>
+          <div class="angosto">
+            <button class="accion" id="btn-historial">Consultar</button>
+          </div>
+        </div>
+        <p class="etiqueta-rol" style="margin-top:0">
+          El historial registra actor, accion, fecha y estado antes y despues.
+          No contiene el texto de las notas privadas.
+        </p>
+        <div id="salida-historial"></div>
+      </div>
+    </section>
+  </div>
+
+  <!-- ============ REPORTES ============ -->
+  <div id="vista-reportes" class="vista oculto">
+    <div class="columnas">
+      <div>
+        <section class="bloque">
+          <h2>Carga por asesor</h2>
+          <div id="reporte-carga"></div>
+        </section>
+      </div>
+      <div>
+        <section class="bloque">
+          <h2>Demanda por tema</h2>
+          <div id="reporte-demanda"></div>
+        </section>
+        <section class="bloque">
+          <h2>Distribucion por estado</h2>
+          <div id="reporte-estados"></div>
+        </section>
+      </div>
+    </div>
+  </div>
+</main>
+
+<footer class="pie">
+  Universidad Horizonte &middot; Software Design II &middot; Proyecto DH-01.
+  Identidad, Sistema de Informacion Estudiantil y correo institucional son
+  adaptadores simulados. Ningun dato corresponde a una persona real.
+</footer>
+
+<script src="/static/app.js"></script>
+</body>
+</html>

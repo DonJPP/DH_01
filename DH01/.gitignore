@@ -1,0 +1,12 @@
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.venv/
+venv/
+*.db
+*.db-wal
+*.db-shm
+# Las bases de la carpeta de evidencia si se versionan: son el artefacto
+# que permite verificar el cifrado con sqlite3 sin ejecutar nada.
+!evidence/*.db
+.DS_Store

@@ -1,0 +1,40 @@
+DH-01 - Evidencia de cifrado de notas en reposo (T-SEC-02)
+Fecha (UTC): 2026-11-09T01:43:33+00:00
+Base de datos: evidence/demo-cifrado.db
+Caso: C-d12c104dbdab
+======================================================================
+
+1. Contenido de la tabla advisor_note leido con sqlite3,
+   sin pasar por la aplicacion:
+
+   note_id   : NOT-5bcf1b9c8cc7
+   key_id    : k-evidencia
+   tipo      : bytes de 108 bytes
+   primeros  : b06de5b6d74d831d872efa500fc6cb3489fdf1b4ea1193529703b4e119a461ba60e211a47e189af5700fc5eb067a970b
+   como texto: b'\xb0m\xe5\xb6\xd7M\x83\x1d\x87.\xfaP\x0f\xc6\xcb4\x89\xfd\xf1\xb4\xea\x11\x93R\x97\x03\xb4\xe1\x19\xa4a\xba`\xe2\x11\xa4~\x18\x9a\xf5p\x0f\xc5\xeb\x06z\x97\x0b'
+
+2. Busqueda de la frase centinela en los archivos en disco.
+   SQLite opera en modo WAL, asi que no basta revisar el .db:
+   primero se fuerza un checkpoint y despues se barren los tres
+   archivos (.db, -wal y -shm).
+
+   demo-cifrado.db            200704 bytes  frase encontrada: NO
+   demo-cifrado.db-wal             0 bytes  frase encontrada: NO
+   demo-cifrado.db-shm         32768 bytes  frase encontrada: NO
+
+   frase buscada : FRASE-CENTINELA-9f2a-NO-DEBE-APARECER-EN-DISCO
+   resultado     : CORRECTO
+
+3. Control positivo: el asesor asignado si recupera el texto.
+   HTTP 200, contenido descifrado: Observacion reservada del asesor. FRASE-CENTINELA-9f2a-NO-DE...
+
+4. Control negativo: el estudiante dueno del caso.
+   HTTP 403 -> {'error': 'ACCESS_DENIED', 'message': 'El actor no tiene permiso para realizar esta operacion.', 'detail': {'operation': 'NOTE_READ', 'role': 'STUDENT'}}
+   la respuesta contiene la frase: NO
+
+5. El historial de auditoria registra la nota sin su contenido.
+   NOTE_CREATED -> {'after': {'note_id': 'NOT-5bcf1b9c8cc7', 'length': 80}}
+   la frase aparece en el historial: NO
+
+======================================================================
+Conclusion: la nota se persiste cifrada con AES-256-GCM aplicado en C-API (ADR-002). El texto solo aparece en la respuesta a un actor autorizado por CL-003.
