@@ -48,7 +48,7 @@ def whoami(principal: Principal = Depends(get_principal)) -> dict:
 
 
 @router.get("/directory", tags=["identidad"])
-def directory(container: Container = Depends(get_container)) -> list[dict]:
+def directory(container: Container = Depends(get_container), principal: Principal = Depends(get_principal)) -> list[dict]:
     """Sujetos sinteticos disponibles para la demostracion.
 
     No es un endpoint de produccion: existe para que el front pueda ofrecer el

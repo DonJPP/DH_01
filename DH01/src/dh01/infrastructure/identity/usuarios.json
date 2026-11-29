@@ -1,0 +1,38 @@
+{
+  "est.lrojas": {
+    "salt": "9ce56be62d0398e23276f3e3271b7c9d",
+    "hash": "c2d16aee730057110f55b8ee9c66a7a2fd6c9156a5231ac6282ec3409d51b567"
+  },
+  "est.jmendez": {
+    "salt": "8fe34acf498eee00632fa49085e5b249",
+    "hash": "ffc1bbd99c89a6bec22e56d38af1e578aa1eb939026b96f5245bab4b32a99512"
+  },
+  "est.cvargas": {
+    "salt": "fbb6c2fd4dc7106badaf52bd575eb173",
+    "hash": "8b9ed3d3e8e1b8b2500f2c9477d62ca29cdb59d58e348c83bcffd01836a8e75e"
+  },
+  "ase.pmoreno": {
+    "salt": "6dfa7a97ae20272e933a134c8fc3b65d",
+    "hash": "77165f7e399351b4e98d3d1ebf5e347c5156d09976379d8e36ca1caae775074a"
+  },
+  "ase.rcastro": {
+    "salt": "93dd66c717f9858e4587a447d9833e6e",
+    "hash": "be43eef46a873a8d3528be9a87a0fb25a3358aa99e86bea4b3e4d47977b92256"
+  },
+  "ase.ngomez": {
+    "salt": "91a895ad7b6ff2eb7ba02de8539ca892",
+    "hash": "99efe97caeaa2a866e344464525280f8744c0704d0b61f106de7559fb992e143"
+  },
+  "cop.mherrera": {
+    "salt": "51901428b4406020004f757f7d5dab89",
+    "hash": "5c031bb840a38d6645eb816c44d85c263369392b3b102f6bcdad89670cb7f626"
+  },
+  "coa.dsalas": {
+    "salt": "88d5d643916925cedab7dee8f1c30c2a",
+    "hash": "f7645f94e7c63d9eb588024d7d75c5a28c4f6b96a549cfbd3c553e52c8ddd650"
+  },
+  "ti.soporte": {
+    "salt": "39322e21c73109cea9d55144486847f4",
+    "hash": "b5dd7b214233f6bbd204c7e9517b2d5e69a3713a8a94416c7de4e4f23a777242"
+  }
+}

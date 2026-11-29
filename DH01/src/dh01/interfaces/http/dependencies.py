@@ -82,7 +82,6 @@ def get_container(request: Request) -> Container:
 
 def get_principal(
     request: Request,
-    x_dh01_subject: str | None = Header(default=None, alias="X-DH01-Subject"),
 ) -> Principal:
     """Resuelve quien actua.
 
@@ -101,12 +100,12 @@ def get_principal(
                 select(m.UserAccountRow).where(m.UserAccountRow.subject == subject)
             )
         )
-        claim = provider.resolve(x_dh01_subject)
+        claim = provider.resolve(request.app.state.auth.resolve(request.cookies.get("dh01_session")))
 
     if claim is None:
         raise AccessDenied(
             "No hay una identidad valida en la peticion.",
-            detail={"header": "X-DH01-Subject"},
+            detail={"session": "required"},
         )
     return Principal(
         user_id=claim.user_id, role=claim.role, program_id=claim.program_id
