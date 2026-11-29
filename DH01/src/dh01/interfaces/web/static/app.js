@@ -24,7 +24,7 @@ async function pedir(ruta, opciones = {}) {
     { 'Content-Type': 'application/json' },
     opciones.headers || {}
   );
-  if (estado.sujeto) cabeceras['X-DH01-Subject'] = estado.sujeto;
+
 
   const respuesta = await fetch(API + ruta, { ...opciones, headers: cabeceras });
   const texto = await respuesta.text();
@@ -32,6 +32,7 @@ async function pedir(ruta, opciones = {}) {
   try { cuerpo = texto ? JSON.parse(texto) : null; } catch (_) { cuerpo = texto; }
 
   if (!respuesta.ok) {
+    if (respuesta.status === 401) location.replace('/login');
     const error = new Error((cuerpo && cuerpo.message) || 'Error en la peticion');
     error.status = respuesta.status;
     error.codigo = (cuerpo && cuerpo.error) || 'HTTP_' + respuesta.status;
@@ -131,51 +132,35 @@ function cambiar_vista(clave) {
 /* ---------------------------------------------------------------- arranque */
 
 async function iniciar() {
-  const selector = document.getElementById('selector-sujeto');
-  const directorio = await fetch(API + '/directory').then((r) => r.json());
-
-  const ROTULO = {
-    STUDENT: 'Estudiante',
-    ADVISOR: 'Asesor academico',
-    PROGRAM_COORDINATOR: 'Coordinador de programa',
-    ADVISING_COORDINATOR: 'Coordinador de asesoria',
-    IT_SERVICES: 'Servicios de TI',
-  };
-
-  directorio.forEach((u) => {
-    const op = document.createElement('option');
-    op.value = u.subject;
-    op.textContent = `${u.full_name} — ${ROTULO[u.role] || u.role}`;
-    selector.appendChild(op);
-  });
-
-  selector.onchange = () => seleccionar_sujeto(selector.value);
-
-  estado.temas = await fetch(API + '/topics').then((r) => r.json());
-  const selTema = document.getElementById('nuevo-tema');
-  selTema.innerHTML = '<option value="">Sin clasificar</option>';
-  estado.temas.forEach((t) => {
-    const op = document.createElement('option');
-    op.value = t.topic_id;
-    op.textContent = t.name;
-    selTema.appendChild(op);
-  });
-
-  await seleccionar_sujeto(selector.value);
-  conectar_formularios();
-}
-
-async function seleccionar_sujeto(sujeto) {
-  estado.sujeto = sujeto;
-  estado.casoSeleccionado = null;
   try {
     estado.perfil = await pedir('/me');
+    const perfil = await pedir('/auth/profile');
+    document.getElementById('usuario-activo').textContent = perfil.full_name;
+    document.getElementById('btn-salir').onclick = async () => {
+      await pedir('/auth/logout', {method: 'POST'});
+      location.replace('/login');
+    };
+    estado.temas = await pedir('/topics');
+    const selTema = document.getElementById('nuevo-tema');
+    selTema.innerHTML = '<option value="">Sin clasificar</option>';
+    estado.temas.forEach(t => {
+      const op = document.createElement('option');
+      op.value = t.topic_id;
+      op.textContent = t.name;
+      selTema.appendChild(op);
+    });
+    if (perfil.role === 'STUDENT') {
+      const notas = perfil.grades || [];
+      document.getElementById('notas-academicas').innerHTML = notas.length
+        ? '<table><thead><tr><th>Asignatura</th><th>Nota</th></tr></thead><tbody>' + notas.map(n => `<tr class="sin-click"><td>${escapar(n.subject)}</td><td>${escapar(n.grade)}</td></tr>`).join('') + '</tbody></table>'
+        : '<p>Notas no disponibles.</p>';
+    }
+    conectar_formularios();
+    dibujar_pestanas();
   } catch (error) {
-    avisarError(error);
-    return;
+    if ([401,403].includes(error.status)) location.replace('/login');
+    else avisarError(error);
   }
-  dibujar_pestanas();
-  refrescar();
 }
 
 function conectar_formularios() {

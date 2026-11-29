@@ -9,8 +9,10 @@ from __future__ import annotations
 import os
 from pathlib import Path
 
-from fastapi import FastAPI
-from fastapi.responses import FileResponse
+from fastapi import FastAPI, Request
+from fastapi.responses import FileResponse, RedirectResponse
+from dh01.infrastructure.identity.mock_auth import MockAuth
+from dh01.interfaces.http.auth import router as auth_router
 from fastapi.staticfiles import StaticFiles
 
 from dh01.domain.shared.errors import DomainError
@@ -33,6 +35,8 @@ def create_app(db_url: str | None = None, *, seed: bool | None = None) -> FastAP
 
     container = build_container(db_url)
     app.state.container = container
+    app.state.auth = MockAuth()
+    app.include_router(auth_router)
 
     should_seed = (
         seed
@@ -66,8 +70,14 @@ def create_app(db_url: str | None = None, *, seed: bool | None = None) -> FastAP
         )
 
         @app.get("/", include_in_schema=False)
-        def index() -> FileResponse:
-            return FileResponse(str(WEB_DIR / "index.html"))
+        def index(request: Request):
+            if not app.state.auth.resolve(request.cookies.get("dh01_session")):
+                return RedirectResponse("/login", status_code=303)
+            return FileResponse(str(WEB_DIR / "index.html"), headers={"Cache-Control": "no-store"})
+
+        @app.get("/login", include_in_schema=False)
+        def login_page():
+            return FileResponse(str(WEB_DIR / "login.html"), headers={"Cache-Control": "no-store"})
 
     return app
 
