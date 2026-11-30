@@ -18,6 +18,8 @@ from fastapi.testclient import TestClient
 RAIZ = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(RAIZ / "src"))
 
+from scripts.sesiones_demo import cliente_autenticado
+
 SUJETOS = {
     "estudiante": "est.lrojas",
     "estudiante_otro": "est.jmendez",
@@ -70,40 +72,40 @@ def cliente(app) -> TestClient:
 
 
 class Actor:
-    """Envoltorio para no repetir la cabecera de identidad en cada llamada."""
+    """Cliente independiente con una sesión HTTP por actor."""
 
     def __init__(self, cliente: TestClient, sujeto: str) -> None:
-        self._c = cliente
+        self._app = cliente.app
+        self._c: TestClient | None = None
         self._s = sujeto
 
-    def _cab(self, *fuentes: dict | None) -> dict:
-        """Combina la identidad del actor con las cabeceras de la llamada."""
-        cab = {"X-DH01-Subject": self._s}
-        for fuente in fuentes:
-            if fuente:
-                cab.update(fuente)
-        return cab
+    def _enviar(self, metodo: str, ruta: str, version: int | None, kw: dict):
+        if self._c is None:
+            self._c = cliente_autenticado(self._app, self._s)
+        cabeceras = {"If-Match": str(version)} if version is not None else {}
+        cabeceras.update(kw.pop("headers", None) or {})
+        return self._c.request(metodo, ruta, headers=cabeceras, **kw)
 
-    def _enviar(self, metodo, ruta: str, version: int | None, kw: dict):
-        propias = {"If-Match": str(version)} if version is not None else None
-        # Las cabeceras explicitas de la prueba tienen la ultima palabra, para
-        # poder forjar valores invalidos a proposito en T-SEC-03.
-        cabeceras = self._cab(propias, kw.pop("headers", None))
-        return metodo(ruta, headers=cabeceras, **kw)
+    def close(self) -> None:
+        if self._c is not None:
+            self._c.close()
 
     def get(self, ruta: str, **kw):
-        return self._enviar(self._c.get, ruta, None, kw)
+        return self._enviar("GET", ruta, None, kw)
 
     def post(self, ruta: str, *, version: int | None = None, **kw):
-        return self._enviar(self._c.post, ruta, version, kw)
+        return self._enviar("POST", ruta, version, kw)
 
     def patch(self, ruta: str, *, version: int | None = None, **kw):
-        return self._enviar(self._c.patch, ruta, version, kw)
+        return self._enviar("PATCH", ruta, version, kw)
 
 
 @pytest.fixture()
 def actores(cliente):
-    return {nombre: Actor(cliente, sujeto) for nombre, sujeto in SUJETOS.items()}
+    clientes = {nombre: Actor(cliente, sujeto) for nombre, sujeto in SUJETOS.items()}
+    yield clientes
+    for actor in clientes.values():
+        actor.close()
 
 
 @pytest.fixture()

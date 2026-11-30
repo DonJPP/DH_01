@@ -5,7 +5,9 @@ cd "$(dirname "$0")/.."
 
 export PYTHONPATH=src
 MARCA=$(date -u +"%Y-%m-%dT%H:%M:%SZ")
-SALIDA=evidence/resultado-pruebas.txt
+DIRECTORIO="${DH01_EVIDENCE_DIR:-evidence}"
+mkdir -p "$DIRECTORIO"
+SALIDA="$DIRECTORIO/resultado-pruebas.txt"
 
 {
   echo "DH-01 - Ejecucion de la suite de pruebas"
@@ -16,6 +18,8 @@ SALIDA=evidence/resultado-pruebas.txt
   echo "------------------------------------------------------------------"
 } > "$SALIDA"
 
-python3 -m pytest tests -v --tb=short >> "$SALIDA" 2>&1 || true
+ESTADO=0
+python3 -m pytest tests -v --tb=short >> "$SALIDA" 2>&1 || ESTADO=$?
 echo "Resultado guardado en $SALIDA"
 tail -3 "$SALIDA"
+exit "$ESTADO"

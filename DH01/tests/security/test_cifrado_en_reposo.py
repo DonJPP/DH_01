@@ -96,30 +96,26 @@ def test_el_asesor_asignado_si_recupera_el_texto_descifrado(actores, caso_con_no
 
 
 def test_sin_llave_las_notas_fallan_y_el_resto_del_sistema_sigue(
-    monkeypatch, ruta_db, caso_asignado, actores
+    monkeypatch, ruta_db, caso_asignado
 ):
     """Seccion 9: llave no disponible produce 503 solo en notas."""
-    from fastapi.testclient import TestClient
-
     from dh01.interfaces.http.app import create_app
+    from scripts.sesiones_demo import cliente_autenticado
 
     monkeypatch.delenv("DH01_NOTE_KEY", raising=False)
     app_sin_llave = create_app(f"sqlite:///{ruta_db}", seed=False)
-    cliente = TestClient(app_sin_llave)
     caso = caso_asignado["case_id"]
 
     assert app_sin_llave.state.container.cipher.key_id == "UNAVAILABLE"
 
-    r = cliente.post(
-        f"/api/v1/cases/{caso}/notes",
-        headers={"X-DH01-Subject": "ase.pmoreno"},
-        json={"content": "No deberia guardarse."},
-    )
+    with cliente_autenticado(app_sin_llave, "ase.pmoreno") as asesor:
+        r = asesor.post(
+            f"/api/v1/cases/{caso}/notes", json={"content": "No deberia guardarse."}
+        )
     assert r.status_code == 503
     assert r.json()["error"] == "DEPENDENCY_UNAVAILABLE"
 
     # El resto del caso sigue operable.
-    vista = cliente.get(
-        f"/api/v1/cases/{caso}", headers={"X-DH01-Subject": "est.lrojas"}
-    )
+    with cliente_autenticado(app_sin_llave, "est.lrojas") as estudiante:
+        vista = estudiante.get(f"/api/v1/cases/{caso}")
     assert vista.status_code == 200

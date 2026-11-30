@@ -19,7 +19,8 @@ from pathlib import Path
 RAIZ = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(RAIZ / "src"))
 
-RUTA_DB = RAIZ / "evidence" / "demo-flujo.db"
+DIRECTORIO = Path(os.environ.get("DH01_EVIDENCE_DIR", RAIZ / "evidence"))
+RUTA_DB = DIRECTORIO / "demo-flujo.db"
 
 NOMBRES = {
     "est.lrojas": "Laura Rojas (estudiante)",
@@ -46,6 +47,7 @@ def titulo(texto: str) -> None:
 
 
 def main() -> None:
+    DIRECTORIO.mkdir(parents=True, exist_ok=True)
     for sufijo in ("", "-wal", "-shm"):
         archivo = Path(str(RUTA_DB) + sufijo)
         if archivo.exists():
@@ -54,21 +56,21 @@ def main() -> None:
     os.environ["DH01_NOTE_KEY"] = base64.b64encode(os.urandom(32)).decode()
     os.environ["DH01_NOTE_KEY_ID"] = "k1"
 
-    from fastapi.testclient import TestClient
+    from sesiones_demo import cliente_autenticado
 
     from dh01.interfaces.http.app import create_app
     from dh01.worker.outbox_dispatcher import dispatch_pending
 
     app = create_app(f"sqlite:///{RUTA_DB}", seed=True)
-    cliente = TestClient(app)
+    clientes = {sujeto: cliente_autenticado(app, sujeto) for sujeto in NOMBRES}
     contenedor = app.state.container
     estado = {"version": None}
 
     def llamar(sujeto, metodo, ruta, *, version=None, cuerpo=None, nota=""):
-        cab = {"X-DH01-Subject": sujeto}
+        cab = {}
         if version is not None:
             cab["If-Match"] = str(version)
-        r = cliente.request(metodo, ruta, headers=cab, json=cuerpo)
+        r = clientes[sujeto].request(metodo, ruta, headers=cab, json=cuerpo)
 
         linea(f"  {NOMBRES.get(sujeto, sujeto)}")
         etiqueta = f"  {metodo} {ruta}"
@@ -217,9 +219,9 @@ def main() -> None:
     linea("=" * 78)
     linea("Fin de la transcripcion.")
 
-    destino = RAIZ / "evidence" / "T-FUN-01-transcripcion-del-flujo.txt"
+    destino = DIRECTORIO / "T-FUN-01-transcripcion-del-flujo.txt"
     destino.write_text("\n".join(lineas) + "\n", encoding="utf-8")
-    print(f"\nGuardado en {destino.relative_to(RAIZ)}")
+    print(f"\nGuardado en {destino}")
 
 
 if __name__ == "__main__":

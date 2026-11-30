@@ -1,7 +1,7 @@
 DH-01 - Evidencia de asignacion concurrente (T-CON-01 / QS-03)
-Fecha (UTC): 2026-11-09T01:44:05+00:00
+Fecha (UTC): 2026-11-30T04:21:33+00:00
 Repeticiones: 10
-Escenario: dos coordinadores leen la misma version del caso y asignan a asesores distintos al mismo tiempo.
+Escenario: dos sesiones de coordinacion leen la misma version del caso y asignan a asesores distintos al mismo tiempo.
 ==========================================================================
 
   #  coordinador A    coordinador B     activas  veredicto
@@ -10,12 +10,12 @@ Escenario: dos coordinadores leen la misma version del caso y asignan a asesores
   2  HTTP 412         HTTP 200                1  correcto
   3  HTTP 200         HTTP 412                1  correcto
   4  HTTP 200         HTTP 412                1  correcto
-  5  HTTP 412         HTTP 200                1  correcto
-  6  HTTP 412         HTTP 200                1  correcto
+  5  HTTP 200         HTTP 412                1  correcto
+  6  HTTP 200         HTTP 412                1  correcto
   7  HTTP 412         HTTP 200                1  correcto
   8  HTTP 412         HTTP 200                1  correcto
   9  HTTP 412         HTTP 200                1  correcto
- 10  HTTP 412         HTTP 200                1  correcto
+ 10  HTTP 200         HTTP 412                1  correcto
 --------------------------------------------------------------------------
 
 Repeticiones con exactamente una asignacion ganadora: 10/10

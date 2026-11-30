@@ -7,6 +7,7 @@ pruebas envian esos campos a proposito y comprueban que no cambian nada.
 from __future__ import annotations
 
 from tests.conftest import ID_ASESOR
+from scripts.sesiones_demo import cliente_autenticado
 
 
 def test_declarar_un_rol_en_el_cuerpo_no_otorga_permisos(actores, caso_asignado):
@@ -38,8 +39,23 @@ def test_enviar_otro_dueno_no_cambia_el_propietario_del_caso(actores, cliente):
 
 
 def test_un_sujeto_inexistente_no_obtiene_sesion(cliente):
-    r = cliente.get("/api/v1/cases", headers={"X-DH01-Subject": "no.existe"})
+    r = cliente.post(
+        "/api/v1/auth/login", json={"username": "no.existe", "password": "prueba"}
+    )
+    assert r.status_code == 401
+    assert "dh01_session" not in r.cookies
+
+
+def test_la_cabecera_anterior_no_autentica_al_usuario(cliente):
+    r = cliente.get("/api/v1/cases", headers={"X-DH01-Subject": "est.lrojas"})
     assert r.status_code == 403
+
+
+def test_el_cierre_de_sesion_revoca_el_acceso(app):
+    with cliente_autenticado(app, "est.lrojas") as estudiante:
+        assert estudiante.get("/api/v1/me").json()["role"] == "STUDENT"
+        assert estudiante.post("/api/v1/auth/logout").status_code == 200
+        assert estudiante.get("/api/v1/me").status_code == 403
 
 
 def test_una_version_obsoleta_se_rechaza_con_412(actores, caso_asignado):

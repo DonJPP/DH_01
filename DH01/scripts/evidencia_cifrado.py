@@ -19,11 +19,13 @@ from pathlib import Path
 RAIZ = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(RAIZ / "src"))
 
-RUTA_DB = RAIZ / "evidence" / "demo-cifrado.db"
+DIRECTORIO = Path(os.environ.get("DH01_EVIDENCE_DIR", RAIZ / "evidence"))
+RUTA_DB = DIRECTORIO / "demo-cifrado.db"
 CENTINELA = "FRASE-CENTINELA-9f2a-NO-DEBE-APARECER-EN-DISCO"
 
 
 def main() -> None:
+    DIRECTORIO.mkdir(parents=True, exist_ok=True)
     for sufijo in ("", "-wal", "-shm"):
         archivo = Path(str(RUTA_DB) + sufijo)
         if archivo.exists():
@@ -32,21 +34,17 @@ def main() -> None:
     os.environ["DH01_NOTE_KEY"] = base64.b64encode(os.urandom(32)).decode()
     os.environ["DH01_NOTE_KEY_ID"] = "k-evidencia"
 
-    from fastapi.testclient import TestClient
+    from sesiones_demo import cliente_autenticado
 
     from dh01.interfaces.http.app import create_app
 
-    cliente = TestClient(create_app(f"sqlite:///{RUTA_DB}", seed=True))
+    app = create_app(f"sqlite:///{RUTA_DB}", seed=True)
+    estudiante = cliente_autenticado(app, "est.lrojas")
+    coordinador = cliente_autenticado(app, "coa.dsalas")
+    asesor = cliente_autenticado(app, "ase.pmoreno")
 
-    def como(sujeto, extra=None):
-        cab = {"X-DH01-Subject": sujeto}
-        if extra:
-            cab.update(extra)
-        return cab
-
-    r = cliente.post(
+    r = estudiante.post(
         "/api/v1/cases",
-        headers=como("est.lrojas"),
         json={
             "title": "Choque de horarios en el periodo 2026-2",
             "description": "Calculo III y Estadistica coinciden el martes.",
@@ -54,28 +52,27 @@ def main() -> None:
     )
     caso, v = r.json()["case_id"], r.json()["row_version"]
 
-    v = cliente.post(
+    v = estudiante.post(
         f"/api/v1/cases/{caso}/submissions",
-        headers=como("est.lrojas", {"If-Match": str(v)}),
+        headers={"If-Match": str(v)},
     ).json()["row_version"]
-    v = cliente.post(
+    v = coordinador.post(
         f"/api/v1/cases/{caso}/triage",
-        headers=como("coa.dsalas", {"If-Match": str(v)}),
+        headers={"If-Match": str(v)},
         json={"topic_id": "T-CURSOS"},
     ).json()["row_version"]
-    v = cliente.post(
+    v = coordinador.post(
         f"/api/v1/cases/{caso}/assignments",
-        headers=como("coa.dsalas", {"If-Match": str(v)}),
+        headers={"If-Match": str(v)},
         json={"advisor_id": "U-ASE-001"},
     ).json()["row_version"]
-    v = cliente.post(
+    v = asesor.post(
         f"/api/v1/cases/{caso}/start",
-        headers=como("ase.pmoreno", {"If-Match": str(v)}),
+        headers={"If-Match": str(v)},
     ).json()["row_version"]
 
-    cliente.post(
+    asesor.post(
         f"/api/v1/cases/{caso}/notes",
-        headers=como("ase.pmoreno"),
         json={"content": f"Observacion reservada del asesor. {CENTINELA}"},
     )
 
@@ -87,7 +84,7 @@ def main() -> None:
 
     linea("DH-01 - Evidencia de cifrado de notas en reposo (T-SEC-02)")
     linea(f"Fecha (UTC): {datetime.now(timezone.utc).isoformat(timespec='seconds')}")
-    linea(f"Base de datos: {RUTA_DB.relative_to(RAIZ)}")
+    linea(f"Base de datos: {RUTA_DB.name}")
     linea(f"Caso: {caso}")
     linea("=" * 70)
     linea()
@@ -140,24 +137,18 @@ def main() -> None:
     linea()
 
     linea("3. Control positivo: el asesor asignado si recupera el texto.")
-    notas = cliente.get(
-        f"/api/v1/cases/{caso}/notes", headers=como("ase.pmoreno")
-    ).json()
+    notas = asesor.get(f"/api/v1/cases/{caso}/notes").raise_for_status().json()
     linea(f"   HTTP 200, contenido descifrado: {notas[0]['content'][:60]}...")
     linea()
 
     linea("4. Control negativo: el estudiante dueno del caso.")
-    denegado = cliente.get(
-        f"/api/v1/cases/{caso}/notes", headers=como("est.lrojas")
-    )
+    denegado = estudiante.get(f"/api/v1/cases/{caso}/notes")
     linea(f"   HTTP {denegado.status_code} -> {denegado.json()}")
     linea(f"   la respuesta contiene la frase: {'SI' if CENTINELA in denegado.text else 'NO'}")
     linea()
 
     linea("5. El historial de auditoria registra la nota sin su contenido.")
-    historial = cliente.get(
-        f"/api/v1/cases/{caso}/history", headers=como("coa.dsalas")
-    ).json()
+    historial = coordinador.get(f"/api/v1/cases/{caso}/history").raise_for_status().json()
     for evento in historial:
         if evento["action"] == "NOTE_CREATED":
             linea(f"   {evento['action']} -> {evento['before_after']}")
@@ -175,9 +166,9 @@ def main() -> None:
         "autorizado por CL-003."
     )
 
-    destino = RAIZ / "evidence" / "T-SEC-02-cifrado-en-reposo.txt"
+    destino = DIRECTORIO / "T-SEC-02-cifrado-en-reposo.txt"
     destino.write_text("\n".join(lineas) + "\n", encoding="utf-8")
-    print(f"\nGuardado en {destino.relative_to(RAIZ)}")
+    print(f"\nGuardado en {destino}")
 
 
 if __name__ == "__main__":

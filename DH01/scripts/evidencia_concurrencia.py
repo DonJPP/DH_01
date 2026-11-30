@@ -1,7 +1,7 @@
 """Genera la evidencia de T-CON-01 / QS-03 con peticiones realmente paralelas.
 
 La prueba automatizada del mismo escenario es secuencial y por eso demuestra
-el bloqueo optimista, pero no una carrera. Aqui se lanzan dos coordinadores
+el bloqueo optimista, pero no una carrera. Aqui se lanzan dos sesiones de coordinacion
 desde hilos distintos, sincronizados con una barrera, repitiendo el escenario
 varias veces.
 
@@ -20,39 +20,34 @@ from pathlib import Path
 RAIZ = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(RAIZ / "src"))
 
-RUTA_DB = RAIZ / "evidence" / "demo-concurrencia.db"
+DIRECTORIO = Path(os.environ.get("DH01_EVIDENCE_DIR", RAIZ / "evidence"))
+RUTA_DB = DIRECTORIO / "demo-concurrencia.db"
 REPETICIONES = 10
 
 
-def preparar_caso(cliente) -> tuple[str, int]:
-    def como(sujeto, extra=None):
-        cab = {"X-DH01-Subject": sujeto}
-        if extra:
-            cab.update(extra)
-        return cab
-
-    r = cliente.post(
+def preparar_caso(estudiante, coordinador) -> tuple[str, int]:
+    r = estudiante.post(
         "/api/v1/cases",
-        headers=como("est.lrojas"),
         json={
             "title": "Solicitud para prueba de concurrencia",
             "description": "Caso usado para disputar la asignacion entre coordinadores.",
         },
     )
     caso, v = r.json()["case_id"], r.json()["row_version"]
-    v = cliente.post(
+    v = estudiante.post(
         f"/api/v1/cases/{caso}/submissions",
-        headers=como("est.lrojas", {"If-Match": str(v)}),
+        headers={"If-Match": str(v)},
     ).json()["row_version"]
-    v = cliente.post(
+    v = coordinador.post(
         f"/api/v1/cases/{caso}/triage",
-        headers=como("coa.dsalas", {"If-Match": str(v)}),
+        headers={"If-Match": str(v)},
         json={"topic_id": "T-CURSOS"},
     ).json()["row_version"]
     return caso, v
 
 
 def main() -> None:
+    DIRECTORIO.mkdir(parents=True, exist_ok=True)
     for sufijo in ("", "-wal", "-shm"):
         archivo = Path(str(RUTA_DB) + sufijo)
         if archivo.exists():
@@ -60,14 +55,17 @@ def main() -> None:
 
     os.environ["DH01_NOTE_KEY"] = base64.b64encode(os.urandom(32)).decode()
 
-    from fastapi.testclient import TestClient
+    from sesiones_demo import cliente_autenticado
     from sqlalchemy import func, select
 
     from dh01.infrastructure.db import models as m
     from dh01.interfaces.http.app import create_app
 
     app = create_app(f"sqlite:///{RUTA_DB}", seed=True)
-    cliente = TestClient(app)
+    estudiante = cliente_autenticado(app, "est.lrojas")
+    coordinadores = {
+        etiqueta: cliente_autenticado(app, "coa.dsalas") for etiqueta in ("A", "B")
+    }
     contenedor = app.state.container
 
     lineas: list[str] = []
@@ -80,7 +78,7 @@ def main() -> None:
     linea(f"Fecha (UTC): {datetime.now(timezone.utc).isoformat(timespec='seconds')}")
     linea(f"Repeticiones: {REPETICIONES}")
     linea(
-        "Escenario: dos coordinadores leen la misma version del caso y "
+        "Escenario: dos sesiones de coordinacion leen la misma version del caso y "
         "asignan a asesores distintos al mismo tiempo."
     )
     linea("=" * 74)
@@ -91,15 +89,15 @@ def main() -> None:
     resumen = {"una_gana": 0, "anomalias": 0}
 
     for intento in range(1, REPETICIONES + 1):
-        caso, version = preparar_caso(cliente)
+        caso, version = preparar_caso(estudiante, coordinadores["A"])
         barrera = threading.Barrier(2)
         salidas: dict[str, int] = {}
 
         def asignar(etiqueta: str, asesor: str) -> None:
             barrera.wait()
-            respuesta = cliente.post(
+            respuesta = coordinadores[etiqueta].post(
                 f"/api/v1/cases/{caso}/assignments",
-                headers={"X-DH01-Subject": "coa.dsalas", "If-Match": str(version)},
+                headers={"If-Match": str(version)},
                 json={"advisor_id": asesor},
             )
             salidas[etiqueta] = respuesta.status_code
@@ -153,9 +151,9 @@ def main() -> None:
         "Ver docs/divergencias.md, entrada D-02."
     )
 
-    destino = RAIZ / "evidence" / "T-CON-01-asignacion-concurrente.txt"
+    destino = DIRECTORIO / "T-CON-01-asignacion-concurrente.txt"
     destino.write_text("\n".join(lineas) + "\n", encoding="utf-8")
-    print(f"\nGuardado en {destino.relative_to(RAIZ)}")
+    print(f"\nGuardado en {destino}")
 
 
 if __name__ == "__main__":
